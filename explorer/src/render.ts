@@ -54,6 +54,14 @@ export function renderScene(
   svg.setAttribute("viewBox", `0 0 ${bbW} ${bbH}`);
   svg.setAttribute("width", String(bbW));
   svg.setAttribute("height", String(bbH));
+  const objects = graph.objects ?? [];
+  // name -> edges touching it, so a selected person can light up the families
+  // they belong to. Edges reference objects by index.
+  const incident = new Map<string, { el: SVGPathElement; ends: [string, string] }[]>();
+  const touch = (name: string, rec: { el: SVGPathElement; ends: [string, string] }) => {
+    const list = incident.get(name);
+    if (list) list.push(rec); else incident.set(name, [rec]);
+  };
   for (const e of graph.edges ?? []) {
     const b = e._draw_?.find((op) => op.op === "b");
     if (!b?.points?.length) continue;
@@ -61,11 +69,16 @@ export function renderScene(
     path.setAttribute("d", edgePath(b.points, bbH));
     if (e.style === "dashed") path.setAttribute("stroke-dasharray", "5 4");
     svg.appendChild(path);
+    const ends: [string, string] = [objects[e.tail]?.name ?? "", objects[e.head]?.name ?? ""];
+    const rec = { el: path, ends };
+    touch(ends[0], rec);
+    touch(ends[1], rec);
   }
   world.appendChild(svg);
 
   // --- nodes
   const cards = new Map<string, HTMLElement>();
+  const cardsByNode = new Map<string, HTMLElement>();
   const nodes = document.createElement("div");
   nodes.className = "nodes";
   for (const o of graph.objects ?? []) {
@@ -73,7 +86,7 @@ export function renderScene(
     if (!el) continue;
     nodes.appendChild(el);
     const p = byId.get(o.name);
-    if (p) cards.set(p.handle, el);
+    if (p) { cards.set(p.handle, el); cardsByNode.set(o.name, el); }
   }
   world.appendChild(nodes);
 
@@ -92,6 +105,30 @@ export function renderScene(
   sel.call(behavior as never);
   sel.on("dblclick.zoom", null);
 
+  // d3-zoom maps the wheel to zoom, which makes a trackpad two-finger swipe zoom
+  // when the user means to pan. Follow the convention maps and design tools use:
+  // wheel and trackpad swipe pan, ctrl/⌘ + wheel (and pinch, which arrives as
+  // ctrlKey) zooms around the pointer.
+  sel.on("wheel.zoom", null);
+  container.addEventListener(
+    "wheel",
+    (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const r = container.getBoundingClientRect();
+        behavior.scaleBy(
+          sel as never,
+          Math.pow(2, -e.deltaY * 0.01),
+          [e.clientX - r.left, e.clientY - r.top],
+        );
+      } else {
+        // translateBy works in world units, so undo the current scale
+        behavior.translateBy(sel as never, -e.deltaX / current.k, -e.deltaY / current.k);
+      }
+    },
+    { passive: false },
+  );
+
   const apply = (t: ZoomTransform) => sel.transition().duration(350).call(behavior.transform as never, t);
 
   function fitTransform(): ZoomTransform {
@@ -102,6 +139,7 @@ export function renderScene(
   }
 
   let selected: HTMLElement | null = null;
+  const lit: Element[] = [];
   container.addEventListener("click", (e) => {
     const card = (e.target as HTMLElement).closest<HTMLElement>(".card");
     onSelect(card?.dataset.handle ?? null);
@@ -123,8 +161,33 @@ export function renderScene(
     },
     select(handle) {
       selected?.classList.remove("selected");
+      for (const el of lit) el.classList.remove("lit");
+      lit.length = 0;
+
       selected = handle ? cards.get(handle) ?? null : null;
-      selected?.classList.add("selected");
+      world.classList.toggle("focus", !!selected);
+      if (!selected || !handle) return;
+      selected.classList.add("selected");
+
+      // One hop reaches the family junctions this person belongs to; the second
+      // reaches the partners, parents and children hanging off them.
+      const light = (el: Element) => { el.classList.add("lit"); lit.push(el); };
+      const seen = new Set<string>([personId(handle)]);
+      const queue = [personId(handle)];
+      for (let hop = 0; hop < 2 && queue.length; hop++) {
+        for (const name of queue.splice(0)) {
+          for (const { el, ends } of incident.get(name) ?? []) {
+            light(el);
+            for (const other of ends) {
+              if (seen.has(other)) continue;
+              seen.add(other);
+              queue.push(other);
+              const card = cardsByNode.get(other);
+              if (card) light(card);
+            }
+          }
+        }
+      }
     },
   };
 

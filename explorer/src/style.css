@@ -48,6 +48,8 @@ input, select, button {
 button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
 #status { color: var(--muted); }
+#hint { color: var(--muted); font-size: 12px; }
+@media (max-width: 1100px) { #hint { display: none; } }
 
 #metrics {
   margin: 0; padding: 6px 12px; font: 11px/1.5 ui-monospace, monospace;
@@ -61,6 +63,9 @@ main { flex: 1; display: flex; min-height: 0; }
 /* ---- canvas ---------------------------------------------------------- */
 #canvas {
   flex: 1; position: relative; overflow: hidden; cursor: grab;
+  /* Required for drag-to-pan on touchscreens and precision touchpads: without it
+     the browser claims the gesture for scrolling and d3-zoom never sees it. */
+  touch-action: none; overscroll-behavior: contain;
   background:
     radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0) 0 0 / 28px 28px,
     var(--bg);
@@ -68,7 +73,20 @@ main { flex: 1; display: flex; min-height: 0; }
 #canvas:active { cursor: grabbing; }
 .world { position: absolute; transform-origin: 0 0; will-change: transform; }
 .edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
-.edges path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.edges path {
+  fill: none; stroke: var(--edge); stroke-width: 1.6; stroke-linecap: round;
+  transition: stroke .15s, opacity .15s;
+}
+
+/* With a person selected, their family lines and the people on them stay at full
+   strength and everything else recedes. Edges are hard to follow in a dense tree
+   until something narrows them down. */
+.world.focus .edges path { opacity: .18; }
+.world.focus .card { opacity: .35; }
+.world.focus .junction { opacity: .3; }
+.world.focus .edges path.lit { opacity: 1; stroke: var(--accent); stroke-width: 2.4; }
+.world.focus .card.lit { opacity: 1; }
+.world.focus .card.selected { opacity: 1; }
 .nodes { position: absolute; inset: 0; }
 
 .card {
@@ -78,6 +96,8 @@ main { flex: 1; display: flex; min-height: 0; }
   border-left: 4px solid var(--unknown);
   border-radius: 10px; box-shadow: var(--shadow); overflow: hidden;
   cursor: pointer; contain: layout style paint;
+  /* Without this, starting a drag on a card selects its text instead of panning. */
+  user-select: none;
 }
 .card.sex-M { border-left-color: var(--male); }
 .card.sex-F { border-left-color: var(--female); }
@@ -87,6 +107,8 @@ main { flex: 1; display: flex; min-height: 0; }
 .avatar {
   width: 52px; height: 52px; flex: none; border-radius: 8px;
   object-fit: cover; background: var(--unknown);
+  /* An <img> is natively draggable; that gesture would cancel the pan. */
+  -webkit-user-drag: none; user-select: none; pointer-events: none;
 }
 .text { min-width: 0; flex: 1; }
 .surname, .given {
@@ -96,9 +118,12 @@ main { flex: 1; display: flex; min-height: 0; }
 .given { font-size: 12px; }
 .years { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 
+/* A family is a junction, not an event: parents join here and children hang off
+   it. Drawn as a ring so it reads as a connector rather than another person. */
 .junction {
-  position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px;
-  border-radius: 50%; background: var(--edge);
+  position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px;
+  border-radius: 50%; background: var(--bg); border: 2.5px solid var(--edge);
+  transition: opacity .15s;
 }
 
 /* Zoomed out far enough that text is unreadable: drop portraits and text, and
