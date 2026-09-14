@@ -1,6 +1,7 @@
 // Wires the pieces together: load, lay out in a Worker, render, search, select.
 import { login, fetchPeople, fetchFamilies, thumbUrl, type Person, type Family } from "./api";
 import { buildDot, displayName, years } from "./graph";
+import { estimateYears, type Chronology } from "./chronology";
 import { renderScene, type Scene } from "./render";
 import { syntheticTree } from "./synthetic";
 import type { LayoutRequest, LayoutResponse } from "./layout.worker";
@@ -23,7 +24,9 @@ const layout = (dot: string) =>
     worker.postMessage({ id, dot } satisfies LayoutRequest);
   });
 
-interface Loaded { people: Person[]; families: Family[]; source: string; fetchMs: number }
+interface Loaded {
+  people: Person[]; families: Family[]; source: string; fetchMs: number; chrono: Chronology;
+}
 let data: Loaded | null = null;
 let scene: Scene | null = null;
 let byHandle = new Map<string, Person>();
@@ -50,17 +53,20 @@ async function render() {
   if (!data) return;
   const { people, families, source, fetchMs } = data;
   const rankdir = ($("rankdir") as HTMLSelectElement).value as "TB" | "LR";
+  const step = Number(($("step") as HTMLSelectElement).value);
+  const timeline = step > 0 ? { chrono: data.chrono, step } : undefined;
   statusEl.textContent = "laying out…";
 
   let t = performance.now();
-  const dot = buildDot(people, families, rankdir);
+  const dot = buildDot(people, families, rankdir, timeline);
   const buildMs = performance.now() - t;
 
   const res = await layout(dot);
   if (res.error || !res.graph) { statusEl.textContent = `layout failed: ${res.error}`; return; }
 
   t = performance.now();
-  scene = renderScene(canvas, res.graph, people, showPerson);
+  scene = renderScene(canvas, res.graph, people, showPerson,
+    { rankdir, chrono: timeline ? data.chrono : undefined });
   const drawMs = performance.now() - t;
 
   const [, , bbW, bbH] = res.graph.bb.split(",").map(Number);
@@ -153,7 +159,10 @@ $("login").addEventListener("submit", async (e) => {
     await login(($("user") as HTMLInputElement).value, ($("pass") as HTMLInputElement).value);
     const [people, families] = await Promise.all([fetchPeople(), fetchFamilies()]);
     indexRelations(people, families);
-    data = { people, families, source: "Gramps Web API", fetchMs: performance.now() - t };
+    data = {
+      people, families, source: "Gramps Web API",
+      fetchMs: performance.now() - t, chrono: estimateYears(people, families),
+    };
     await render();
   } catch (err) {
     statusEl.textContent = String(err);
@@ -164,11 +173,15 @@ $("synthetic").addEventListener("click", async () => {
   const t = performance.now();
   const { people, families } = syntheticTree(1000);
   indexRelations(people, families);
-  data = { people, families, source: "synthetic", fetchMs: performance.now() - t };
+  data = {
+    people, families, source: "synthetic",
+    fetchMs: performance.now() - t, chrono: estimateYears(people, families),
+  };
   await render();
 });
 
 $("rankdir").addEventListener("change", render);
+$("step").addEventListener("change", render);
 $("fit").addEventListener("click", () => scene?.fit());
 $("zoomin").addEventListener("click", () => scene?.zoomBy(1.4));
 $("zoomout").addEventListener("click", () => scene?.zoomBy(1 / 1.4));

@@ -8,6 +8,7 @@ import "d3-transition"; // gives d3 selections .transition(), used for camera mo
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { thumbUrl, type Person } from "./api";
 import { CARD_W, CARD_H, surname, givenName, displayName, years, personId } from "./graph";
+import type { Chronology } from "./chronology";
 import type { GvGraph, GvNode } from "./layout.worker";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -34,11 +35,17 @@ function edgePath(points: [number, number][], flipY: number): string {
   return d;
 }
 
+export interface SceneOptions {
+  rankdir: "TB" | "LR";
+  chrono?: Chronology;
+}
+
 export function renderScene(
   container: HTMLElement,
   graph: GvGraph,
   people: Person[],
   onSelect: (handle: string | null) => void,
+  opts: SceneOptions,
 ): Scene {
   const [, , bbW, bbH] = graph.bb.split(",").map(Number);
   const byId = new Map(people.map((p) => [personId(p.handle), p]));
@@ -81,16 +88,58 @@ export function renderScene(
   const cardsByNode = new Map<string, HTMLElement>();
   const nodes = document.createElement("div");
   nodes.className = "nodes";
+  const bands = document.createElement("div");
+  bands.className = "bands";
+  const ticks: { year: string; at: number }[] = [];
   for (const o of graph.objects ?? []) {
-    const el = makeNode(o, byId, bbH);
+    if (o.name.startsWith("year:")) {
+      bands.appendChild(makeBand(o, bbW, bbH, opts.rankdir));
+      ticks.push({
+        year: o.name.slice("year:".length),
+        at: opts.rankdir === "TB" ? bbH - num(o.pos, 1) : num(o.pos, 0),
+      });
+      continue;
+    }
+    const el = makeNode(o, byId, bbH, opts.chrono);
     if (!el) continue;
     nodes.appendChild(el);
     const p = byId.get(o.name);
     if (p) { cards.set(p.handle, el); cardsByNode.set(o.name, el); }
   }
+  world.insertBefore(bands, svg);
   world.appendChild(nodes);
 
+  const axis = document.createElement("div");
+  axis.className = `axis ${opts.rankdir === "TB" ? "left" : "top"}`;
+  const tickEls = ticks.map((t) => {
+    const el = document.createElement("span");
+    el.className = "tick";
+    el.textContent = t.year;
+    axis.appendChild(el);
+    return el;
+  });
+
   container.replaceChildren(world);
+  if (ticks.length) container.appendChild(axis);
+
+  // Year labels live outside the zoomed scene, so they keep their size. Ticks
+  // that would collide or fall outside the viewport are hidden rather than
+  // overlapping into noise.
+  const MIN_GAP = 16;
+  function placeTicks(t: ZoomTransform) {
+    const vertical = opts.rankdir === "TB";
+    const extent = vertical ? container.clientHeight : container.clientWidth;
+    let last = -Infinity;
+    for (let i = 0; i < ticks.length; i++) {
+      const at = ticks[i].at * t.k + (vertical ? t.y : t.x);
+      const visible = at > 4 && at < extent - 4 && at - last >= MIN_GAP;
+      tickEls[i].hidden = !visible;
+      if (visible) {
+        last = at;
+        tickEls[i].style[vertical ? "top" : "left"] = `${at}px`;
+      }
+    }
+  }
 
   // --- camera
   let current: ZoomTransform = zoomIdentity;
@@ -100,6 +149,7 @@ export function renderScene(
       current = e.transform;
       world.style.transform = `translate(${e.transform.x}px,${e.transform.y}px) scale(${e.transform.k})`;
       world.classList.toggle("far", e.transform.k < DETAIL_THRESHOLD);
+      placeTicks(e.transform);
     });
   const sel = select(container);
   sel.call(behavior as never);
@@ -199,7 +249,29 @@ export function renderScene(
   return scene;
 }
 
-function makeNode(o: GvNode, byId: Map<string, Person>, flipY: number): HTMLElement | null {
+// A timeline interval: a rule across the whole canvas with the year at its edge.
+// Without it the vertical position carries meaning nobody can read.
+function makeBand(o: GvNode, bbW: number, bbH: number, rankdir: "TB" | "LR"): HTMLElement {
+  const el = document.createElement("div");
+  el.className = `band ${rankdir === "TB" ? "horizontal" : "vertical"}`;
+  const x = num(o.pos, 0);
+  const y = bbH - num(o.pos, 1);
+  if (rankdir === "TB") {
+    el.style.top = `${y}px`;
+    el.style.width = `${bbW}px`;
+  } else {
+    el.style.left = `${x}px`;
+    el.style.height = `${bbH}px`;
+  }
+  return el;
+}
+
+function makeNode(
+  o: GvNode,
+  byId: Map<string, Person>,
+  flipY: number,
+  chrono?: Chronology,
+): HTMLElement | null {
   if (!o.pos) return null;
   const x = num(o.pos, 0);
   const y = flipY - num(o.pos, 1);
@@ -215,7 +287,12 @@ function makeNode(o: GvNode, byId: Map<string, Person>, flipY: number): HTMLElem
   }
 
   const el = document.createElement("div");
-  el.className = `card sex-${person.profile?.sex ?? "U"}`;
+  const estimated = chrono?.source.get(person.handle) === "estimated";
+  // Someone with no recorded death, born recently enough to plausibly be alive.
+  const deceased = !!person.profile?.death?.date
+    || (chrono?.year.get(person.handle) ?? 0) < new Date().getFullYear() - 110;
+  el.className = `card sex-${person.profile?.sex ?? "U"}` +
+    (estimated ? " estimated" : "") + (deceased ? " deceased" : " living");
   el.dataset.handle = person.handle;
   el.style.left = `${x - CARD_W / 2}px`;
   el.style.top = `${y - CARD_H / 2}px`;
@@ -245,14 +322,18 @@ function makeNode(o: GvNode, byId: Map<string, Person>, flipY: number): HTMLElem
     line2.textContent = first;
     text.appendChild(line2);
   }
-  const y2 = years(person);
+  const real = years(person);
+  const guess = chrono?.year.get(person.handle);
+  // "≈" so an inferred year is never mistaken for a recorded one.
+  const y2 = real || (estimated && guess !== undefined ? `≈ ${guess}` : "");
   if (y2) {
     const d = document.createElement("div");
-    d.className = "years";
+    d.className = estimated && !real ? "years guess" : "years";
     d.textContent = y2;
     text.appendChild(d);
   }
   el.appendChild(text);
-  el.title = [displayName(person), y2].filter(Boolean).join("  ");
+  el.title = [displayName(person), y2, estimated && !real ? "(estimated year)" : ""]
+    .filter(Boolean).join("  ");
   return el;
 }

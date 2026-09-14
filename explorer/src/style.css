@@ -89,6 +89,30 @@ main { flex: 1; display: flex; min-height: 0; }
 .world.focus .card.selected { opacity: 1; }
 .nodes { position: absolute; inset: 0; }
 
+/* Timeline rules. Vertical position means a birth year, which is unreadable
+   without something to read it against. */
+.bands { position: absolute; inset: 0; pointer-events: none; }
+.band { position: absolute; }
+.band.horizontal { left: 0; border-top: 1px dashed var(--line); }
+.band.vertical { top: 0; border-left: 1px dashed var(--line); }
+/* The year axis sits outside the zoomed scene so its labels stay readable at
+   every scale, and it stays in view when the graph is panned sideways. */
+.axis { position: absolute; pointer-events: none; z-index: 1; }
+.axis.left { left: 0; top: 0; bottom: 0; width: 52px; }
+.axis.top { left: 0; right: 0; top: 0; height: 22px; }
+.axis::before {
+  content: ""; position: absolute; inset: 0;
+  background: var(--surface); opacity: .82;
+}
+.axis.left::before { border-right: 1px solid var(--line); }
+.axis.top::before { border-bottom: 1px solid var(--line); }
+.tick {
+  position: absolute; color: var(--muted); font-size: 11px;
+  font-variant-numeric: tabular-nums; line-height: 1;
+}
+.axis.left .tick { left: 8px; transform: translateY(-50%); }
+.axis.top .tick { top: 6px; transform: translateX(-50%); }
+
 .card {
   position: absolute; width: 208px; height: 68px;
   display: flex; align-items: center; gap: 9px; padding: 7px;
@@ -117,6 +141,11 @@ main { flex: 1; display: flex; min-height: 0; }
 .surname { font-weight: 600; font-size: 12.5px; }
 .given { font-size: 12px; }
 .years { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* An inferred year must never read as a recorded one. */
+.years.guess { font-style: italic; opacity: .75; }
+.card.estimated { border-style: dashed; }
+/* Someone with no recorded death who could plausibly still be alive. */
+.card.living .avatar { box-shadow: 0 0 0 2px var(--accent); }
 
 /* A family is a junction, not an event: parents join here and children hang off
    it. Drawn as a ring so it reads as a connector rather than another person. */

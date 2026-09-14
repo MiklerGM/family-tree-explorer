@@ -7,6 +7,7 @@
 // Graphviz is used for layout only: nodes are declared at the exact size of the
 // card the application draws, so the reserved space matches what the user sees.
 import type { Person, Family } from "./api";
+import type { Chronology } from "./chronology";
 
 export const CARD_W = 208; // px, must match .card in style.css
 export const CARD_H = 68;
@@ -14,12 +15,20 @@ const PT_PER_PX = 1 / 72; // Graphviz sizes are inches at 72 points per inch
 
 export const personId = (handle: string) => `person:${handle}`;
 export const familyId = (handle: string) => `family:${handle}`;
+export const yearId = (y: number) => `year:${y}`;
+
+export interface TimelineOptions { chrono: Chronology; step: number }
 
 // DOT string literal: escape backslashes and quotes. Genealogical data is user
 // input and reaches the layout engine verbatim.
 const q = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
-export function buildDot(people: Person[], families: Family[], rankdir: "TB" | "LR"): string {
+export function buildDot(
+  people: Person[],
+  families: Family[],
+  rankdir: "TB" | "LR",
+  timeline?: TimelineOptions,
+): string {
   const known = new Set(people.map((p) => p.handle));
   const lines = [
     "digraph FamilyTree {",
@@ -49,8 +58,32 @@ export function buildDot(people: Person[], families: Family[], rankdir: "TB" | "
     }
   }
 
+  if (timeline) lines.push(...timelineRanks(timeline));
+
   lines.push("}");
   return lines.join("\n");
+}
+
+// Ranks people by birth year instead of by generation depth.
+//
+// One invisible node per occupied interval, chained so dot keeps them in
+// chronological order, and every person of that interval pinned to its rank.
+// Only occupied intervals get a rank, so empty decades collapse: positions are
+// ordered by time, not proportional to it.
+function timelineRanks({ chrono, step }: TimelineOptions): string[] {
+  const buckets = chrono.buckets(step);
+  const out: string[] = [];
+  for (const b of buckets) {
+    out.push(`  ${q(yearId(b.year))} [shape=box, label="", width=0.6, height=0.2, style=invis];`);
+  }
+  for (let i = 1; i < buckets.length; i++) {
+    out.push(`  ${q(yearId(buckets[i - 1].year))} -> ${q(yearId(buckets[i].year))} [style=invis];`);
+  }
+  for (const b of buckets) {
+    const members = b.people.map((h) => q(personId(h))).join("; ");
+    out.push(`  { rank=same; ${q(yearId(b.year))}; ${members}; }`);
+  }
+  return out;
 }
 
 export function years(p: Person): string {
