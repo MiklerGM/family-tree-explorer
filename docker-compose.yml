@@ -1,0 +1,55 @@
+# Gramps Web. Based on the official compose file:
+# https://github.com/gramps-project/gramps-web-docs/blob/main/examples/docker-compose-base/docker-compose.yml
+# Differences: configurable host port, media directory bind-mounted from the host.
+
+# Pinned explicitly: without this the project name comes from the directory name,
+# so renaming the directory would orphan the named volumes and the imported tree
+# would appear to vanish.
+name: family-tree-explorer
+
+services:
+  grampsweb: &grampsweb
+    image: ghcr.io/gramps-project/grampsweb:latest
+    restart: always
+    ports:
+      - "${PORT:-8080}:5000"
+    environment:
+      GRAMPSWEB_TREE: "${TREE_NAME:-Family Tree}"
+      GRAMPSWEB_CELERY_CONFIG__broker_url: "redis://grampsweb_redis:6379/0"
+      GRAMPSWEB_CELERY_CONFIG__result_backend: "redis://grampsweb_redis:6379/0"
+      GRAMPSWEB_RATELIMIT_STORAGE_URI: redis://grampsweb_redis:6379/1
+    depends_on:
+      - grampsweb_redis
+    volumes:
+      - gramps_users:/app/users
+      - gramps_index:/app/indexdir
+      - gramps_thumb_cache:/app/thumbnail_cache
+      - gramps_cache:/app/cache
+      - gramps_secret:/app/secret
+      - gramps_db:/root/.gramps/grampsdb
+      - ./data/media:/app/media
+      # MEDIA_MOUNT must match the directory prefix used in the GEDCOM FILE paths
+      # (e.g. "2 FILE tree.files/photo.jpg" -> MEDIA_MOUNT=tree.files).
+      - ${MEDIA_DIR:-./data/media/files}:/app/media/${MEDIA_MOUNT:-files}:ro
+      - gramps_tmp:/tmp
+
+  grampsweb_celery:
+    <<: *grampsweb
+    ports: []
+    depends_on:
+      - grampsweb
+      - grampsweb_redis
+    command: celery -A gramps_webapi.celery worker --loglevel=INFO --concurrency=2
+
+  grampsweb_redis:
+    image: docker.io/valkey/valkey:8-alpine
+    restart: always
+
+volumes:
+  gramps_users:
+  gramps_index:
+  gramps_thumb_cache:
+  gramps_cache:
+  gramps_secret:
+  gramps_db:
+  gramps_tmp:

@@ -1,0 +1,27 @@
+# Everything family-related lives in data/ and must never enter git history:
+# GEDCOM exports, media, generated graphs, local credentials. The repository can
+# be made public later only if its history was clean from the first commit.
+/data/*
+!/data/.gitkeep
+
+# Local configuration and secrets.
+.env
+credentials.txt
+
+# Genealogy databases and exports, wherever they land. Redundant with /data/*
+# on purpose: the mistake this guards against is not recoverable after a push.
+*.at5
+*.at4
+*.atd
+*.atdb
+*.ged
+*.gramps
+
+# Vendor resource files extracted from the Agelong Tree distribution —
+# third-party proprietary content, not ours to redistribute.
+*.lng
+
+# Node / Vite build output (Explorer is not implemented yet).
+node_modules/
+dist/
+.vite/
