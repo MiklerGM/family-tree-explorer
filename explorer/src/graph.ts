@@ -101,3 +101,19 @@ export function displayName(p: Person): string {
   const parts = [surname(p), givenName(p)].filter(Boolean);
   return parts.length ? parts.join(", ") : p.profile?.name_display?.replace(/^,\s*/, "").trim() || p.gramps_id;
 }
+
+// Russian surnames carry grammatical gender, so one family shows up as two
+// names: Жданов / Жданова, Новицкий / Новицкая. Group them under the masculine
+// form, but only when that form actually occurs in this tree — otherwise
+// "Лямина" would be folded into a "Лямин" nobody recorded.
+export function surnameGrouper(people: Person[]): (p: Person) => string {
+  const all = new Set(people.map(surname).filter(Boolean));
+  const canonical = new Map<string, string>();
+  for (const name of all) {
+    let base = name;
+    if (name.endsWith("ая")) base = `${name.slice(0, -2)}ий`;
+    else if (name.endsWith("а")) base = name.slice(0, -1);
+    canonical.set(name, base !== name && all.has(base) ? base : name);
+  }
+  return (p) => canonical.get(surname(p)) ?? surname(p);
+}

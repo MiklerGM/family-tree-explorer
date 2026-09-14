@@ -7,14 +7,18 @@ import { select } from "d3-selection";
 import "d3-transition"; // gives d3 selections .transition(), used for camera moves
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { thumbUrl, type Person } from "./api";
-import { CARD_W, CARD_H, surname, givenName, displayName, years, personId } from "./graph";
+import { CARD_W, CARD_H, surname, surnameGrouper, givenName, displayName, years, personId } from "./graph";
 import type { Chronology } from "./chronology";
 import type { GvGraph, GvNode } from "./layout.worker";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-// Below this scale a card is a few pixels tall: drop photos and text and draw
-// plain marks instead, so zooming out stays cheap and legible.
-const DETAIL_THRESHOLD = 0.45;
+// Three levels of detail. Below FAR a card is a few pixels tall, so cards become
+// plain marks and surname zones take over as the way to navigate. Between FAR
+// and MID the portrait still reads while the second name line does not.
+const FAR = 0.3;
+const MID = 0.55;
+/** A surname needs at least this many people before it earns a zone label. */
+const ZONE_MIN = 3;
 
 export interface Scene {
   fit(): void;
@@ -62,12 +66,14 @@ export function renderScene(
   svg.setAttribute("width", String(bbW));
   svg.setAttribute("height", String(bbH));
   const objects = graph.objects ?? [];
-  // name -> edges touching it, so a selected person can light up the families
-  // they belong to. Edges reference objects by index.
-  const incident = new Map<string, { el: SVGPathElement; ends: [string, string] }[]>();
-  const touch = (name: string, rec: { el: SVGPathElement; ends: [string, string] }) => {
-    const list = incident.get(name);
-    if (list) list.push(rec); else incident.set(name, [rec]);
+  // Directed adjacency. Edges run parent -> family -> child, so following
+  // out-edges walks descendants and following in-edges walks ancestors.
+  type Link = { el: SVGPathElement; to: string };
+  const out = new Map<string, Link[]>();
+  const inn = new Map<string, Link[]>();
+  const add = (m: Map<string, Link[]>, from: string, link: Link) => {
+    const list = m.get(from);
+    if (list) list.push(link); else m.set(from, [link]);
   };
   for (const e of graph.edges ?? []) {
     const b = e._draw_?.find((op) => op.op === "b");
@@ -76,16 +82,18 @@ export function renderScene(
     path.setAttribute("d", edgePath(b.points, bbH));
     if (e.style === "dashed") path.setAttribute("stroke-dasharray", "5 4");
     svg.appendChild(path);
-    const ends: [string, string] = [objects[e.tail]?.name ?? "", objects[e.head]?.name ?? ""];
-    const rec = { el: path, ends };
-    touch(ends[0], rec);
-    touch(ends[1], rec);
+    const tail = objects[e.tail]?.name ?? "", head = objects[e.head]?.name ?? "";
+    add(out, tail, { el: path, to: head });
+    add(inn, head, { el: path, to: tail });
   }
   world.appendChild(svg);
 
   // --- nodes
   const cards = new Map<string, HTMLElement>();
   const cardsByNode = new Map<string, HTMLElement>();
+  // Centres in world coordinates, taken from the layout rather than from DOM
+  // offsets: the cards are not in the document yet when zones are computed.
+  const centre = new Map<string, { x: number; y: number }>();
   const nodes = document.createElement("div");
   nodes.className = "nodes";
   const bands = document.createElement("div");
@@ -104,10 +112,51 @@ export function renderScene(
     if (!el) continue;
     nodes.appendChild(el);
     const p = byId.get(o.name);
-    if (p) { cards.set(p.handle, el); cardsByNode.set(o.name, el); }
+    if (p) {
+      cards.set(p.handle, el);
+      cardsByNode.set(o.name, el);
+      centre.set(p.handle, { x: num(o.pos, 0), y: bbH - num(o.pos, 1) });
+    }
   }
   world.insertBefore(bands, svg);
   world.appendChild(nodes);
+
+  // Surname zones: at overview scale the cards are anonymous marks, so the only
+  // way to aim a zoom is to know which part of the canvas holds which family.
+  interface Zone { name: string; cx: number; cy: number; x1: number; y1: number; x2: number; y2: number; n: number }
+  const groups = new Map<string, Zone>();
+  const groupOf = surnameGrouper(people);
+  for (const p of people) {
+    const c = centre.get(p.handle);
+    const key = groupOf(p);
+    if (!c || !key) continue;
+    const { x, y } = c;
+    const z = groups.get(key);
+    if (!z) groups.set(key, { name: key, cx: x, cy: y, x1: x, y1: y, x2: x, y2: y, n: 1 });
+    else {
+      z.cx += x; z.cy += y; z.n++;
+      z.x1 = Math.min(z.x1, x); z.y1 = Math.min(z.y1, y);
+      z.x2 = Math.max(z.x2, x); z.y2 = Math.max(z.y2, y);
+    }
+  }
+  const zones = [...groups.values()].filter((z) => z.n >= ZONE_MIN)
+    .map((z) => ({ ...z, cx: z.cx / z.n, cy: z.cy / z.n }))
+    .sort((a, b) => b.n - a.n);
+
+  const zoneLayer = document.createElement("div");
+  zoneLayer.className = "zones";
+  const zoneEls = zones.map((z) => {
+    const el = document.createElement("button");
+    el.className = "zone";
+    el.type = "button";
+    el.textContent = `${z.name} · ${z.n}`;
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      zoomToBox(z.x1 - CARD_W, z.y1 - CARD_H, z.x2 + CARD_W, z.y2 + CARD_H);
+    });
+    zoneLayer.appendChild(el);
+    return el;
+  });
 
   const axis = document.createElement("div");
   axis.className = `axis ${opts.rankdir === "TB" ? "left" : "top"}`;
@@ -120,11 +169,36 @@ export function renderScene(
   });
 
   container.replaceChildren(world);
+  if (zones.length) container.appendChild(zoneLayer);
   if (ticks.length) container.appendChild(axis);
 
   // Year labels live outside the zoomed scene, so they keep their size. Ticks
   // that would collide or fall outside the viewport are hidden rather than
   // overlapping into noise.
+  // Labels are placed largest-group-first and later ones yield, so the overview
+  // shows the families that matter rather than a pile of overlapping text.
+  function placeZones(t: ZoomTransform) {
+    const on = t.k < FAR;
+    zoneLayer.hidden = !on;
+    if (!on) return;
+    const taken: { left: number; right: number; top: number; bottom: number }[] = [];
+    for (let i = 0; i < zones.length; i++) {
+      const el = zoneEls[i];
+      const x = zones[i].cx * t.k + t.x, y = zones[i].cy * t.k + t.y;
+      el.hidden = false;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      // getBoundingClientRect is viewport-relative while x/y are container-
+      // relative; compare like with like.
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const r = { left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 };
+      if (r.right < 0 || r.left > container.clientWidth || r.bottom < 0 || r.top > container.clientHeight
+        || taken.some((o) => !(r.right < o.left || r.left > o.right || r.bottom < o.top || r.top > o.bottom))) {
+        el.hidden = true;
+      } else taken.push(r);
+    }
+  }
+
   const MIN_GAP = 16;
   function placeTicks(t: ZoomTransform) {
     const vertical = opts.rankdir === "TB";
@@ -148,8 +222,10 @@ export function renderScene(
     .on("zoom", (e) => {
       current = e.transform;
       world.style.transform = `translate(${e.transform.x}px,${e.transform.y}px) scale(${e.transform.k})`;
-      world.classList.toggle("far", e.transform.k < DETAIL_THRESHOLD);
+      world.classList.toggle("far", e.transform.k < FAR);
+      world.classList.toggle("mid", e.transform.k >= FAR && e.transform.k < MID);
       placeTicks(e.transform);
+      placeZones(e.transform);
     });
   const sel = select(container);
   sel.call(behavior as never);
@@ -181,6 +257,18 @@ export function renderScene(
 
   const apply = (t: ZoomTransform) => sel.transition().duration(350).call(behavior.transform as never, t);
 
+  function zoomToBox(x1: number, y1: number, x2: number, y2: number) {
+    const k = Math.min(
+      container.clientWidth / Math.max(x2 - x1, 1),
+      container.clientHeight / Math.max(y2 - y1, 1),
+      1.2,
+    ) * 0.9;
+    apply(zoomIdentity
+      .translate(container.clientWidth / 2 - ((x1 + x2) / 2) * k,
+                 container.clientHeight / 2 - ((y1 + y2) / 2) * k)
+      .scale(k));
+  }
+
   function fitTransform(): ZoomTransform {
     const k = Math.min(container.clientWidth / bbW, container.clientHeight / bbH) * 0.92;
     return zoomIdentity
@@ -200,18 +288,19 @@ export function renderScene(
     fit: () => apply(fitTransform()),
     zoomBy: (factor) => sel.transition().duration(200).call(behavior.scaleBy as never, factor),
     focus(handle) {
-      const el = cards.get(handle);
-      if (!el) return;
+      const c = centre.get(handle);
+      if (!c) return;
       const k = Math.max(current.k, 0.9);
-      const cx = el.offsetLeft + CARD_W / 2;
-      const cy = el.offsetTop + CARD_H / 2;
       apply(zoomIdentity
-        .translate(container.clientWidth / 2 - cx * k, container.clientHeight / 2 - cy * k)
+        .translate(container.clientWidth / 2 - c.x * k, container.clientHeight / 2 - c.y * k)
         .scale(k));
     },
     select(handle) {
       selected?.classList.remove("selected");
-      for (const el of lit) el.classList.remove("lit");
+      for (const el of lit) {
+        el.classList.remove("lit", "up", "down");
+        (el as HTMLElement).style.removeProperty("opacity");
+      }
       lit.length = 0;
 
       selected = handle ? cards.get(handle) ?? null : null;
@@ -219,23 +308,47 @@ export function renderScene(
       if (!selected || !handle) return;
       selected.classList.add("selected");
 
-      // One hop reaches the family junctions this person belongs to; the second
-      // reaches the partners, parents and children hanging off them.
-      const light = (el: Element) => { el.classList.add("lit"); lit.push(el); };
-      const seen = new Set<string>([personId(handle)]);
-      const queue = [personId(handle)];
-      for (let hop = 0; hop < 2 && queue.length; hop++) {
-        for (const name of queue.splice(0)) {
-          for (const { el, ends } of incident.get(name) ?? []) {
-            light(el);
-            for (const other of ends) {
-              if (seen.has(other)) continue;
-              seen.add(other);
-              queue.push(other);
-              const card = cardsByNode.get(other);
-              if (card) light(card);
+      // Whole branch, not just the immediate family: descendants by following
+      // out-edges, ancestors by following in-edges. Strength fades with distance
+      // so an early ancestor lighting up half the tree still reads as a branch
+      // rather than as everything at once.
+      // Floor stays clear of the dimmed level below, or a distant descendant
+      // would be as faint as the background it is meant to stand out from.
+      const fade = (hop: number) => Math.max(0.6, 1 - hop * 0.07);
+      const light = (el: Element, kind: "up" | "down", hop: number) => {
+        el.classList.add("lit", kind);
+        (el as HTMLElement).style.opacity = String(fade(hop));
+        lit.push(el);
+      };
+      const walk = (edges: Map<string, Link[]>, kind: "up" | "down") => {
+        const seen = new Set([personId(handle)]);
+        let frontier = [personId(handle)];
+        for (let hop = 0; frontier.length && hop < 64; hop++) {
+          const next: string[] = [];
+          for (const name of frontier) {
+            for (const { el, to } of edges.get(name) ?? []) {
+              light(el, kind, hop);
+              if (seen.has(to)) continue;
+              seen.add(to);
+              next.push(to);
+              const card = cardsByNode.get(to);
+              if (card) light(card, kind, hop);
             }
           }
+          frontier = next;
+        }
+      };
+      walk(out, "down");
+      walk(inn, "up");
+
+      // Partners share a family but sit on an in-edge of it, so they are not on
+      // either walk; reach them explicitly.
+      for (const { to: family } of out.get(personId(handle)) ?? []) {
+        for (const { el, to } of inn.get(family) ?? []) {
+          if (to === personId(handle)) continue;
+          light(el, "down", 0);
+          const card = cardsByNode.get(to);
+          if (card) light(card, "down", 0);
         }
       }
     },

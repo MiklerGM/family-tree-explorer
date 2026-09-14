@@ -7,6 +7,7 @@
   --line: #cfcbc4;
   --edge: #a9a49c;
   --accent: #3b6ea5;
+  --accent-up: #a5683b;
   --male: #cfe0f0;
   --female: #f0d5dd;
   --unknown: #dedbd6;
@@ -21,6 +22,7 @@
     --line: #3a3d41;
     --edge: #5b5f65;
     --accent: #7aa9dd;
+  --accent-up: #ddac7a;
     --male: #2a3f55;
     --female: #4a2f3b;
     --unknown: #33363a;
@@ -81,12 +83,17 @@ main { flex: 1; display: flex; min-height: 0; }
 /* With a person selected, their family lines and the people on them stay at full
    strength and everything else recedes. Edges are hard to follow in a dense tree
    until something narrows them down. */
-.world.focus .edges path { opacity: .18; }
-.world.focus .card { opacity: .35; }
-.world.focus .junction { opacity: .3; }
-.world.focus .edges path.lit { opacity: 1; stroke: var(--accent); stroke-width: 2.4; }
-.world.focus .card.lit { opacity: 1; }
-.world.focus .card.selected { opacity: 1; }
+.world.focus .edges path { opacity: .1; }
+.world.focus .card { opacity: .22; }
+.world.focus .junction { opacity: .18; }
+/* Branch highlighting. Descendants and ancestors get different colours so the
+   direction of a line is readable; inline opacity fades them with distance. */
+.world.focus .edges path.lit { stroke-width: 2.4; }
+.world.focus .edges path.lit.down { stroke: var(--accent); }
+.world.focus .edges path.lit.up { stroke: var(--accent-up); }
+.world.focus .card.lit.down { box-shadow: 0 0 0 1.5px var(--accent), var(--shadow); }
+.world.focus .card.lit.up { box-shadow: 0 0 0 1.5px var(--accent-up), var(--shadow); }
+.world.focus .card.selected { opacity: 1 !important; }
 .nodes { position: absolute; inset: 0; }
 
 /* Timeline rules. Vertical position means a birth year, which is unreadable
@@ -97,6 +104,18 @@ main { flex: 1; display: flex; min-height: 0; }
 .band.vertical { top: 0; border-left: 1px dashed var(--line); }
 /* The year axis sits outside the zoomed scene so its labels stay readable at
    every scale, and it stays in view when the graph is panned sideways. */
+/* Surname zones stand in for cards at overview scale: they name the regions of
+   the canvas so a zoom can be aimed, and clicking one flies there. */
+.zones { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.zone {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+  font: 600 15px/1 system-ui, sans-serif; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  padding: 6px 12px; box-shadow: var(--shadow); cursor: zoom-in; white-space: nowrap;
+  opacity: .92;
+}
+.zone:hover { border-color: var(--accent); opacity: 1; }
+
 .axis { position: absolute; pointer-events: none; z-index: 1; }
 .axis.left { left: 0; top: 0; bottom: 0; width: 52px; }
 .axis.top { left: 0; right: 0; top: 0; height: 22px; }
@@ -154,6 +173,10 @@ main { flex: 1; display: flex; min-height: 0; }
   border-radius: 50%; background: var(--bg); border: 2.5px solid var(--edge);
   transition: opacity .15s;
 }
+
+/* Middle distance: the portrait still reads, the second name line does not. */
+.world.mid .given, .world.mid .years { display: none; }
+.world.mid .surname { font-size: 13px; }
 
 /* Zoomed out far enough that text is unreadable: drop portraits and text, and
    fill the whole card with the sex colour. An outline alone is invisible at
