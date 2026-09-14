@@ -213,6 +213,14 @@ main { flex: 1; display: flex; min-height: 0; }
 #panel li { cursor: pointer; }
 #panel li:hover { color: var(--accent); text-decoration: underline; }
 #panel a { color: var(--accent); }
+#panel .kin { margin: 10px 0; padding: 10px; background: var(--bg); border-radius: 8px; }
+#panel .kin div { margin-bottom: 6px; }
+#panel .kin-label { font-size: 15px; font-weight: 600; }
+#panel .issue { padding: 4px 0 4px 10px; border-left: 2px solid var(--line); cursor: pointer; }
+#panel .issue:hover { border-left-color: var(--accent); color: var(--accent); }
+#panel .issue-impossible { color: #c0392b; font-weight: 600; }
+#panel .issue-doubtful { color: #b8860b; font-weight: 600; }
+#panel .issue-missing { font-weight: 600; }
 
 @media (max-width: 720px) {
   #panel { position: fixed; inset: auto 0 0 0; width: auto; max-height: 55dvh; border-top: 1px solid var(--line); }

@@ -2,6 +2,8 @@
 import { login, fetchPeople, fetchFamilies, thumbUrl, type Person, type Family } from "./api";
 import { buildDot, displayName, years } from "./graph";
 import { estimateYears, type Chronology } from "./chronology";
+import { indexRelations as buildKinIndex, findKin, selfTestKin, type RelationIndex } from "./relations";
+import { findIssues, type Issue } from "./issues";
 import { renderScene, type Scene } from "./render";
 import { syntheticTree } from "./synthetic";
 import type { LayoutRequest, LayoutResponse } from "./layout.worker";
@@ -31,8 +33,14 @@ let data: Loaded | null = null;
 let scene: Scene | null = null;
 let byHandle = new Map<string, Person>();
 let relations = new Map<string, { parents: string[]; children: string[]; partners: string[] }>();
+let kinIndex: RelationIndex | null = null;
+let issues: Issue[] = [];
+/** When set, the next person picked is measured against this one. */
+let kinAnchor: string | null = null;
 
 function indexRelations(people: Person[], families: Family[]) {
+  kinIndex = buildKinIndex(people, families);
+  issues = findIssues(people, families);
   byHandle = new Map(people.map((p) => [p.handle, p]));
   relations = new Map(people.map((p) => [p.handle, { parents: [], children: [], partners: [] }]));
   for (const f of families) {
@@ -88,7 +96,8 @@ async function render() {
 }
 
 function showPerson(handle: string | null) {
-  scene?.select(handle);
+  panel.dataset.view = "";
+  if (!(kinAnchor && handle && kinAnchor !== handle)) scene?.select(handle);
   if (!handle) { panel.replaceChildren(); return; }
   const p = byHandle.get(handle);
   if (!p) return;
@@ -141,6 +150,39 @@ function showPerson(handle: string | null) {
     frag.append(hd, ul);
   }
 
+  // Relationship between two people: pick an anchor, then pick anyone else.
+  const kinBox = document.createElement("div");
+  kinBox.className = "kin";
+  if (kinAnchor && kinAnchor !== handle && kinIndex) {
+    const other = byHandle.get(kinAnchor)!;
+    const kin = findKin(kinAnchor, handle, kinIndex,
+      (h) => byHandle.get(h)?.profile?.sex, (h) => displayName(byHandle.get(h)!));
+    const from = document.createElement("div");
+    from.className = "sub";
+    from.textContent = `от: ${displayName(other)}`;
+    const line = document.createElement("div");
+    line.className = "kin-label";
+    line.textContent = kin ? kin.label : "родство не найдено";
+    kinBox.append(from, line);
+    if (kin) {
+      const steps = document.createElement("div");
+      steps.className = "sub";
+      steps.textContent = kin.path.map((h) => displayName(byHandle.get(h)!)).join(" → ");
+      kinBox.appendChild(steps);
+      scene?.highlightPath(kin.path);
+    }
+    const clear = document.createElement("button");
+    clear.textContent = "Clear";
+    clear.onclick = () => { kinAnchor = null; showPerson(handle); };
+    kinBox.appendChild(clear);
+  } else {
+    const btn = document.createElement("button");
+    btn.textContent = kinAnchor === handle ? "Pick the other person…" : "Relate from here";
+    btn.onclick = () => { kinAnchor = handle; showPerson(handle); };
+    kinBox.appendChild(btn);
+  }
+  frag.appendChild(kinBox);
+
   const a = document.createElement("a");
   a.href = `http://localhost:8080/person/${encodeURIComponent(p.gramps_id)}`;
   a.target = "_blank";
@@ -182,9 +224,52 @@ $("synthetic").addEventListener("click", async () => {
 
 $("rankdir").addEventListener("change", render);
 $("step").addEventListener("change", render);
+$("issues").addEventListener("click", () => {
+  if (panel.dataset.view === "issues") { panel.dataset.view = ""; panel.replaceChildren(); return; }
+  panel.dataset.view = "issues";
+  const frag = document.createDocumentFragment();
+  // Contradictions and gaps are different things: a missing date is not an error,
+  // and counting them together would bury the one link that cannot be true.
+  const suspect = issues.filter((i) => i.severity !== "missing").length;
+  const h = document.createElement("h2");
+  h.textContent = "Data problems";
+  const sum = document.createElement("div");
+  sum.className = "sub";
+  sum.textContent = `${suspect} to check · ${issues.length - suspect} gaps`;
+  frag.append(h, sum);
+  if (!issues.length) {
+    const none = document.createElement("div");
+    none.className = "sub";
+    none.textContent = "nothing found";
+    frag.appendChild(none);
+  }
+  let lastKind = "";
+  for (const issue of issues) {
+    if (issue.kind !== lastKind) {
+      lastKind = issue.kind;
+      const hd = document.createElement("div");
+      hd.className = `sub issue-${issue.severity}`;
+      hd.textContent = issue.kind;
+      frag.appendChild(hd);
+    }
+    const li = document.createElement("div");
+    li.className = "issue";
+    li.textContent = issue.detail;
+    li.onclick = () => {
+      panel.dataset.view = "";
+      showPerson(issue.people[0]);
+      scene?.focus(issue.people[0]);
+    };
+    frag.appendChild(li);
+  }
+  panel.replaceChildren(frag);
+});
+
 $("fit").addEventListener("click", () => scene?.fit());
 $("zoomin").addEventListener("click", () => scene?.zoomBy(1.4));
 $("zoomout").addEventListener("click", () => scene?.zoomBy(1 / 1.4));
+
+if (import.meta.env.DEV) selfTestKin();
 
 $("search").addEventListener("change", (e) => {
   const value = (e.target as HTMLInputElement).value.trim().toLowerCase();

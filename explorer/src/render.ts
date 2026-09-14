@@ -25,6 +25,8 @@ export interface Scene {
   zoomBy(factor: number): void;
   focus(handle: string): void;
   select(handle: string | null): void;
+  /** Lights the chain of people linking a pair, leaving the rest dimmed. */
+  highlightPath(handles: string[]): void;
   readonly nodeCount: number;
 }
 
@@ -294,6 +296,39 @@ export function renderScene(
 
   let selected: HTMLElement | null = null;
   const lit: Element[] = [];
+
+  function clearHighlight() {
+    selected?.classList.remove("selected");
+    selected = null;
+    for (const el of lit) {
+      el.classList.remove("lit", "up", "down");
+      (el as HTMLElement).style.removeProperty("opacity");
+    }
+    lit.length = 0;
+    world.classList.remove("focus");
+  }
+  const mark = (el: Element, kind: "up" | "down", opacity: number) => {
+    el.classList.add("lit", kind);
+    (el as HTMLElement).style.opacity = String(opacity);
+    lit.push(el);
+  };
+  /** The edges joining two people through the family that connects them. */
+  function linkEdges(x: string, y: string): SVGPathElement[] {
+    for (const [from, to] of [[x, y], [y, x]] as const) {
+      for (const { el, to: family } of out.get(from) ?? []) {
+        for (const { el: second, to: end } of out.get(family) ?? []) {
+          if (end === to) return [el, second];
+        }
+      }
+    }
+    // partners: both point into the same family
+    for (const { el, to: family } of out.get(x) ?? []) {
+      for (const { el: second, to: end } of inn.get(family) ?? []) {
+        if (end === y) return [el, second];
+      }
+    }
+    return [];
+  }
   container.addEventListener("click", (e) => {
     const card = (e.target as HTMLElement).closest<HTMLElement>(".card");
     onSelect(card?.dataset.handle ?? null);
@@ -311,14 +346,25 @@ export function renderScene(
         .translate(container.clientWidth / 2 - c.x * k, container.clientHeight / 2 - c.y * k)
         .scale(k));
     },
-    select(handle) {
-      selected?.classList.remove("selected");
-      for (const el of lit) {
-        el.classList.remove("lit", "up", "down");
-        (el as HTMLElement).style.removeProperty("opacity");
+    highlightPath(handles) {
+      clearHighlight();
+      if (handles.length < 2) return;
+      world.classList.add("focus");
+      for (const h of handles) {
+        const card = cardsByNode.get(personId(h));
+        if (card) mark(card, "down", 1);
       }
-      lit.length = 0;
+      for (let i = 1; i < handles.length; i++) {
+        for (const el of linkEdges(personId(handles[i - 1]), personId(handles[i]))) {
+          mark(el, "down", 1);
+        }
+      }
+      selected = cards.get(handles[0]) ?? null;
+      selected?.classList.add("selected");
+    },
 
+    select(handle) {
+      clearHighlight();
       selected = handle ? cards.get(handle) ?? null : null;
       world.classList.toggle("focus", !!selected);
       if (!selected || !handle) return;
@@ -336,11 +382,8 @@ export function renderScene(
       // had were of one shape: a node lit while the edge reaching it was not.
       const litNodes = new Set<string>([personId(handle)]);
       const litEdges: [string, string][] = [];
-      const light = (el: Element, kind: "up" | "down", hop: number) => {
-        el.classList.add("lit", kind);
-        (el as HTMLElement).style.opacity = String(fade(hop));
-        lit.push(el);
-      };
+      const light = (el: Element, kind: "up" | "down", hop: number) =>
+        mark(el, kind, fade(hop));
       const lightNode = (name: string, kind: "up" | "down", hop: number) => {
         litNodes.add(name);
         const card = cardsByNode.get(name);
