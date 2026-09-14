@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "measure": "node scripts/measure.mjs"
+    "measure": "node scripts/measure.mjs",
+    "check": "node scripts/check-highlight.mjs"
   },
   "dependencies": {
     "@viz-js/viz": "^3.30.0",

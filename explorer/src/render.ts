@@ -331,10 +331,25 @@ export function renderScene(
       // Floor stays clear of the dimmed level below, or a distant descendant
       // would be as faint as the background it is meant to stand out from.
       const fade = (hop: number) => Math.max(0.6, 1 - hop * 0.07);
+      // Recorded alongside the styling so a development-only check can verify
+      // that the highlight is a connected subgraph. Both bugs this traversal has
+      // had were of one shape: a node lit while the edge reaching it was not.
+      const litNodes = new Set<string>([personId(handle)]);
+      const litEdges: [string, string][] = [];
       const light = (el: Element, kind: "up" | "down", hop: number) => {
         el.classList.add("lit", kind);
         (el as HTMLElement).style.opacity = String(fade(hop));
         lit.push(el);
+      };
+      const lightNode = (name: string, kind: "up" | "down", hop: number) => {
+        litNodes.add(name);
+        const card = cardsByNode.get(name);
+        if (card) light(card, kind, hop);
+      };
+      const lightEdge = (el: SVGPathElement, a: string, b: string,
+                         kind: "up" | "down", hop: number) => {
+        litEdges.push([a, b]);
+        light(el, kind, hop);
       };
       const walk = (edges: Map<string, Link[]>, kind: "up" | "down") => {
         const seen = new Set([personId(handle)]);
@@ -343,12 +358,11 @@ export function renderScene(
           const next: string[] = [];
           for (const name of frontier) {
             for (const { el, to } of edges.get(name) ?? []) {
-              light(el, kind, hop);
+              lightEdge(el, name, to, kind, hop);
               if (seen.has(to)) continue;
               seen.add(to);
               next.push(to);
-              const card = cardsByNode.get(to);
-              if (card) light(card, kind, hop);
+              lightNode(to, kind, hop);
             }
           }
           frontier = next;
@@ -362,9 +376,8 @@ export function renderScene(
       for (const { to: family } of out.get(personId(handle)) ?? []) {
         for (const { el, to } of inn.get(family) ?? []) {
           if (to === personId(handle)) continue;
-          light(el, "down", 0);
-          const card = cardsByNode.get(to);
-          if (card) light(card, "down", 0);
+          lightEdge(el, to, family, "down", 0);
+          lightNode(to, "down", 0);
         }
       }
 
@@ -377,16 +390,22 @@ export function renderScene(
       const me = personId(handle);
       for (const { to: parentFamily } of inn.get(me) ?? []) {
         for (const { to: parent } of inn.get(parentFamily) ?? []) {
-          for (const { to: family } of out.get(parent) ?? []) {
+          for (const { el: parentLink, to: family } of out.get(parent) ?? []) {
+            let reached = false;
             for (const { el, to } of out.get(family) ?? []) {
               if (to === me) continue;
-              light(el, "up", 1);
-              const card = cardsByNode.get(to);
-              if (card) light(card, "up", 1);
+              lightEdge(el, family, to, "up", 1);
+              lightNode(to, "up", 1);
+              reached = true;
             }
+            // The parent's own link into that family, without which a
+            // half-sibling hangs off a junction connected to nothing.
+            if (reached) lightEdge(parentLink, parent, family, "up", 1);
           }
         }
       }
+
+      if (import.meta.env.DEV) assertConnected(handle, litNodes, litEdges);
     },
   };
 
@@ -485,4 +504,30 @@ function makeNode(
   el.title = [displayName(person), y2, estimated && !real ? "(estimated year)" : ""]
     .filter(Boolean).join("  ");
   return el;
+}
+
+/** Every highlighted node must be reachable from the selection through
+ *  highlighted edges only. A node lit while the edge leading to it stays dark
+ *  looks like a floating card attached to nothing. */
+function assertConnected(
+  handle: string,
+  nodes: Set<string>,
+  edges: [string, string][],
+): void {
+  const adj = new Map<string, string[]>();
+  for (const [a, b] of edges) {
+    (adj.get(a) ?? adj.set(a, []).get(a)!).push(b);
+    (adj.get(b) ?? adj.set(b, []).get(b)!).push(a);
+  }
+  const seen = new Set([personId(handle)]);
+  const queue = [personId(handle)];
+  while (queue.length) {
+    for (const next of adj.get(queue.pop()!) ?? []) {
+      if (!seen.has(next)) { seen.add(next); queue.push(next); }
+    }
+  }
+  const orphans = [...nodes].filter((n) => !seen.has(n));
+  if (orphans.length) {
+    console.error("highlight is disconnected; lit but unreachable:", orphans);
+  }
 }
