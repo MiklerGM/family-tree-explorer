@@ -10,10 +10,12 @@
   <body>
     <header>
       <form id="login">
-        <input id="user" value="owner" size="7" aria-label="user" />
-        <input id="pass" type="password" placeholder="password" size="14" aria-label="password" />
+        <input id="user" value="owner" size="7" aria-label="user" autocomplete="username" />
+        <input id="pass" type="password" placeholder="password" size="14"
+               aria-label="password" autocomplete="current-password" />
         <button>Load tree</button>
       </form>
+      <button id="logout" hidden>Sign out</button>
       <input id="search" type="search" placeholder="Find a person…" size="20" aria-label="find a person" list="people" />
       <datalist id="people"></datalist>
       <span class="spacer"></span>

@@ -34,7 +34,46 @@ export interface Family {
   type: string;
 }
 
+// The access token lives 15 minutes and is also embedded in thumbnail URLs, so
+// it is refreshed well before it expires or images start failing mid-session.
+// Only the refresh token is persisted: it is no less powerful here, since this
+// server issues it without an expiry, but it does not reveal the password
+// itself — and a password is the thing people reuse elsewhere.
+const STORE_KEY = "grampsweb.refresh";
+const REFRESH_EVERY = 10 * 60 * 1000;
+
 let token: string | null = null;
+let refreshTimer: ReturnType<typeof setInterval> | null = null;
+
+/** localStorage throws in private windows and when site data is blocked. */
+function store(value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(STORE_KEY);
+    else localStorage.setItem(STORE_KEY, value);
+  } catch { /* the session simply will not survive a reload */ }
+}
+function stored(): string | null {
+  try { return localStorage.getItem(STORE_KEY); } catch { return null; }
+}
+
+export const hasStoredSession = () => stored() !== null;
+
+function scheduleRefresh(): void {
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => { void refresh(); }, REFRESH_EVERY);
+}
+
+async function refresh(): Promise<boolean> {
+  const rt = stored();
+  if (!rt) return false;
+  const r = await fetch("/api/token/refresh/", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${rt}` },
+  });
+  if (!r.ok) { store(null); return false; }
+  token = (await r.json()).access_token;
+  return true;
+}
 
 export async function login(username: string, password: string): Promise<void> {
   const r = await fetch("/api/token/", {
@@ -43,12 +82,34 @@ export async function login(username: string, password: string): Promise<void> {
     body: JSON.stringify({ username, password }),
   });
   if (!r.ok) throw new Error(`login failed: HTTP ${r.status}`);
-  token = (await r.json()).access_token;
+  const body = await r.json();
+  token = body.access_token;
+  if (body.refresh_token) store(body.refresh_token);
+  scheduleRefresh();
+}
+
+/** Resumes a stored session without asking for the password again. */
+export async function resume(): Promise<boolean> {
+  const ok = await refresh();
+  if (ok) scheduleRefresh();
+  return ok;
+}
+
+export function logout(): void {
+  token = null;
+  store(null);
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = null;
 }
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T[]> {
   if (!token) throw new Error("not authenticated");
-  const r = await fetch(path, { headers: { Authorization: `Bearer ${token}` }, signal });
+  let r = await fetch(path, { headers: { Authorization: `Bearer ${token}` }, signal });
+  // A tab left open past the access token's lifetime gets one retry rather than
+  // an error the user has to resolve by reloading.
+  if (r.status === 401 && (await refresh())) {
+    r = await fetch(path, { headers: { Authorization: `Bearer ${token}` }, signal });
+  }
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
   const total = r.headers.get("X-Total-Count");
   const body = (await r.json()) as T[];

@@ -44,6 +44,7 @@ header {
   border-bottom: 1px solid var(--line); box-shadow: var(--shadow); z-index: 2;
 }
 header form { display: contents; }
+header form[hidden] { display: none; }
 header .spacer { flex: 1; }
 input, select, button {
   font: inherit; color: inherit; background: var(--bg);

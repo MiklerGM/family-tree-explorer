@@ -18,8 +18,11 @@ npm run dev                                    # http://localhost:5173
 GRAMPS_PASSWORD=... npm run measure            # browser timings, see below
 ```
 
-Sign in with the owner account from `../data/credentials.txt`. The token is kept
-in memory only; nothing is written to the bundle or the URL.
+Sign in with the owner account from `../data/credentials.txt`. The session then
+survives reloads: the refresh token is kept in `localStorage` and the access
+token, which this server issues for 15 minutes, is renewed before it expires and
+once more on a 401. The password itself is never stored, and neither token
+reaches the bundle or the page URL. "Sign out" clears the stored session.
 
 ## Established requirements
 

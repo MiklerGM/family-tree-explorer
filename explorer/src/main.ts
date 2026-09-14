@@ -1,5 +1,6 @@
 // Wires the pieces together: load, lay out in a Worker, render, search, select.
-import { login, fetchPeople, fetchFamilies, thumbUrl, type Person, type Family } from "./api";
+import { login, logout, resume, hasStoredSession, fetchPeople, fetchFamilies, thumbUrl,
+  type Person, type Family } from "./api";
 import { buildDot, displayName, years } from "./graph";
 import { estimateYears, type Chronology } from "./chronology";
 import { indexRelations as buildKinIndex, findKin, selfTestKin, type RelationIndex } from "./relations";
@@ -193,23 +194,46 @@ function showPerson(handle: string | null) {
   panel.replaceChildren(frag);
 }
 
+async function loadTree(t: number) {
+  const [people, families] = await Promise.all([fetchPeople(), fetchFamilies()]);
+  indexRelations(people, families);
+  data = {
+    people, families, source: "Gramps Web API",
+    fetchMs: performance.now() - t, chrono: estimateYears(people, families),
+  };
+  await render();
+  $("login").hidden = true;
+  $("logout").hidden = false;
+}
+
 $("login").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     statusEl.textContent = "loading…";
     const t = performance.now();
     await login(($("user") as HTMLInputElement).value, ($("pass") as HTMLInputElement).value);
-    const [people, families] = await Promise.all([fetchPeople(), fetchFamilies()]);
-    indexRelations(people, families);
-    data = {
-      people, families, source: "Gramps Web API",
-      fetchMs: performance.now() - t, chrono: estimateYears(people, families),
-    };
-    await render();
+    await loadTree(t);
   } catch (err) {
     statusEl.textContent = String(err);
   }
 });
+
+$("logout").addEventListener("click", () => { logout(); location.reload(); });
+
+// A stored session skips the password entirely; a rejected one falls back to
+// the form rather than leaving the page looking broken.
+if (hasStoredSession()) {
+  statusEl.textContent = "resuming…";
+  void (async () => {
+    try {
+      const t = performance.now();
+      if (await resume()) await loadTree(t);
+      else statusEl.textContent = "session expired, sign in again";
+    } catch (err) {
+      statusEl.textContent = String(err);
+    }
+  })();
+}
 
 $("synthetic").addEventListener("click", async () => {
   const t = performance.now();
