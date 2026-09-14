@@ -1,0 +1,10 @@
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px/1.4 system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid #8884; }
+header form { display: contents; }
+#metrics { margin: 0; padding: 6px 12px; font: 12px/1.5 ui-monospace, monospace; background: #8881; white-space: pre-wrap; }
+#metrics:empty { display: none; }
+#canvas { flex: 1; overflow: hidden; position: relative; }
+#canvas svg { width: 100%; height: 100%; display: block; }
+#status { color: #888; }

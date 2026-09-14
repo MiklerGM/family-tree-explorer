@@ -1,14 +1,19 @@
 # Backlog
 
-Status as of September 14, 2026: only documentation has been created. All implementation tasks below remain open. [Goal and requirements](README.md), [architecture](ARCHITECTURE.md).
+Status as of September 14, 2026: a measurement harness and a working full-graph
+view exist; search, selection and the person panel do not. [Goal and requirements](README.md), [architecture](ARCHITECTURE.md).
 
 ## 1. Validate the core UX
 
-- [ ] Create a minimal React + TypeScript + Vite application.
-- [ ] Choose the first renderer: the current recommendation is SVG in a dedicated `ref` container; Canvas/Cytoscape is a valid alternative. Implement one option initially.
-- [ ] Display the complete graph in the chosen renderer, preserving all 213 nodes and 209 edges. The existing SVG can serve as a local prototype or reference.
+- [x] Create a minimal TypeScript + Vite application. **React deferred**: the
+      measurement harness needs no framework, and the choice is better made once
+      the interface work begins.
+- [x] Choose the first renderer: SVG in a dedicated container. Canvas/Cytoscape
+      remains the alternative; see the pan/zoom measurement in the requirements.
+- [x] Display the complete graph, built from API handles rather than the report DOT.
+- [x] Add pan/zoom and “Fit all” via `d3-zoom`. Zoom buttons, touch and trackpad
+      input are still unchecked.
 - [ ] Check long names, family connections, multiple partnerships, and the three isolated people.
-- [ ] Add pan/zoom, zoom buttons, and “Fit all.” Check mouse, trackpad, and touch input, label readability, and copying a name from the person panel.
 - [ ] Map nodes to the people returned by the API; add search and highlighting. Do not use `nodeN` as a person's key.
 - [ ] Open a simple panel for the selected person, including a link to the standard Gramps Web interface.
 

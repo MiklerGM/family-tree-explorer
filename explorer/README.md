@@ -8,6 +8,19 @@ Goal: a custom web interface that places the entire tree accessible to the curre
 
 Related documents: [architecture](ARCHITECTURE.md), [backlog](BACKLOG.md).
 
+## Running
+
+The Gramps Web stack must be up (`../setup.sh`); Vite proxies `/api` to it.
+
+```bash
+npm install
+npm run dev                                    # http://localhost:5173
+GRAMPS_PASSWORD=... npm run measure            # browser timings, see below
+```
+
+Sign in with the owner account from `../data/credentials.txt`. The token is kept
+in memory only; nothing is written to the bundle or the URL.
+
 ## Established requirements
 
 - The main screen shows the entire graph, including disconnected components and people without relatives.
@@ -52,7 +65,37 @@ Existing research artifacts are available alongside these documents: [original r
 
 The SVG contains actual text for names, but no photos, dates, or interactive links yet. IDs such as `node1` and `node2` are render sequence numbers and are unsuitable for mapping nodes to the API.
 
-Native Graphviz layout has been tested on the host with the current graph and a synthetic example of 1000 people and 250 families. This establishes layout feasibility; browser renderer performance, interaction quality, and phone behavior have not been measured yet.
+### Browser measurements
+
+Measured through `npm run measure` (Playwright, system Chrome, 1600x1000 viewport,
+desktop Linux) against the live API. Layout runs in a Worker; `dot` is the engine.
+
+| Stage | Real tree, 213 nodes | Synthetic, 1497 nodes |
+|---|---:|---:|
+| Fetch people + families | 116 ms | — |
+| Build DOT | 5 ms (37 KiB) | 6 ms (197 KiB) |
+| WASM init (cold / warm) | 25 ms / 0 ms | 0 ms |
+| Layout | 90 ms | 1292 ms |
+| Insert SVG | 24 ms (189 KiB) | 171 ms (1355 KiB) |
+| DOM elements | 1 514 | 13 382 |
+| Pan/zoom per frame | 16.4 ms | 46.9 ms |
+
+What this settles:
+
+- **WASM initialization is not a risk.** 25 ms once, then nothing. It does not
+  justify avoiding `@viz-js/viz`, and the prototype does not need a static SVG.
+- **Layout dominates at scale but does not block the UI.** 1.3 s for 1497 nodes
+  runs in the Worker; input and navigation stay responsive.
+- **Pan/zoom is the real SVG limit.** At 213 nodes the 16.4 ms figure is simply
+  the animation frame — the work is free. At 1497 nodes it grows to 46.9 ms,
+  roughly 21 fps, with 13 382 DOM elements transformed per frame. Usable, not
+  smooth. This is the number a Canvas renderer would have to beat, and the first
+  concrete argument in that comparison.
+- **Layout direction confirmed in the browser.** With the same data and labels,
+  `TB` yields a 9.82:1 aspect ratio and `LR` 0.73:1. `LR` is the sensible default;
+  `TB` produces a canvas too wide to use as an overview.
+
+Phone behavior, touch input, and HiDPI text sharpness are still unmeasured.
 
 Object counts in Gramps after import do not prove that the AT5 migration is complete. This work concerns browsing the existing database; migration validation remains a separate task.
 

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Family Tree Explorer</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='14'>🌳</text></svg>" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <form id="login">
+        <input id="user" value="owner" size="8" aria-label="user" />
+        <input id="pass" type="password" placeholder="password" size="16" aria-label="password" />
+        <button>Load tree</button>
+      </form>
+      <label>direction
+        <select id="rankdir"><option value="LR">LR</option><option value="TB">TB</option></select>
+      </label>
+      <button id="synthetic">Synthetic 1000</button>
+      <button id="fit">Fit all</button>
+      <span id="status"></span>
+    </header>
+    <pre id="metrics"></pre>
+    <div id="canvas"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
