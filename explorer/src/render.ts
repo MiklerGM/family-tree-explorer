@@ -380,8 +380,11 @@ export function renderScene(
       // fade faster and to a lower floor: for the youngest people in a tree
       // almost everyone is a distant cousin, and without that falloff the
       // highlight would cover four fifths of the canvas evenly.
-      const directFade = (hop: number) => Math.max(0.6, 1 - hop * 0.07);
-      const sideFade = (hop: number) => Math.max(0.32, 0.95 - hop * 0.09);
+      // Hops count graph edges, and a generation is two of them (person ->
+      // family -> person), so the falloff is per edge and gentle: a sibling is
+      // four hops away and must still look like close family.
+      const directFade = (hop: number) => Math.max(0.75, 1 - hop * 0.03);
+      const sideFade = (hop: number) => Math.max(0.4, 1 - hop * 0.045);
 
       // Recorded alongside the styling so a development-only check can verify
       // that the highlight is a connected subgraph: every bug this traversal has
@@ -390,6 +393,10 @@ export function renderScene(
       const litEdges: [string, string][] = [];
 
       const kindOf = new Map<string, "up" | "down" | "side">();
+      // An edge can be reached by more than one walk. Styling it twice leaves
+      // both class names on the element and the later CSS rule wins, which
+      // painted ancestor lines in the collateral colour.
+      const styled = new Set<Element>();
       const light = (el: Element, kind: "up" | "down" | "side", hop: number) =>
         mark(el, kind, kind === "side" ? sideFade(hop) : directFade(hop));
       const lightNode = (name: string, kind: "up" | "down" | "side", hop: number) => {
@@ -399,7 +406,9 @@ export function renderScene(
       };
       const lightEdge = (el: SVGPathElement, a: string, b: string,
                          kind: "up" | "down" | "side", hop: number) => {
-        litEdges.push([a, b]);
+        litEdges.push([a, b]);          // recorded for the connectivity check
+        if (styled.has(el)) return;     // first walk to arrive decides the look
+        styled.add(el);
         light(el, kind, hop);
       };
 
@@ -446,8 +455,9 @@ export function renderScene(
       }
 
       // Everyone descending from an ancestor: siblings and their lines, aunts,
-      // uncles and cousins all fall out of this.
-      for (const [ancestor, upHops] of ancestors) {
+      // uncles and cousins all fall out of this. Nearest ancestors first, so the
+      // closest route to a relative is the one that sets their strength.
+      for (const [ancestor, upHops] of [...ancestors].sort((a, b) => a[1] - b[1])) {
         if (ancestor === me) continue;
         walk(out, "side", ancestor, upHops, (to) => to === me);
       }
