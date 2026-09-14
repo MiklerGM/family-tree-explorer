@@ -2,12 +2,17 @@
 // Requests go through the Vite proxy, so the browser stays on one origin.
 
 export interface MediaRef { ref: string }
+export interface GrampsName {
+  type?: string;
+  surname_list?: { surname: string }[];
+}
 export interface Person {
   handle: string;
   gramps_id: string;
   family_list: string[];
   parent_family_list: string[];
   media_list: MediaRef[];
+  alternate_names?: GrampsName[];
   profile?: {
     name_display?: string;
     name_given?: string;
@@ -58,8 +63,8 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T[]> {
 
 export const fetchPeople = (signal?: AbortSignal) =>
   get<Person>(
-    "/api/people/?keys=handle,gramps_id,family_list,parent_family_list,media_list,profile" +
-      "&profile=self",
+    "/api/people/?keys=handle,gramps_id,family_list,parent_family_list,media_list," +
+      "alternate_names,profile&profile=self",
     signal,
   );
 

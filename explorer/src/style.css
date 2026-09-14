@@ -110,7 +110,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .zone {
   position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
   font: 600 15px/1 system-ui, sans-serif; color: var(--ink);
-  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); border: 2px solid var(--group, var(--line)); border-radius: 999px;
   padding: 6px 12px; box-shadow: var(--shadow); cursor: zoom-in; white-space: nowrap;
   opacity: .92;
 }
@@ -135,8 +135,11 @@ main { flex: 1; display: flex; min-height: 0; }
 .card {
   position: absolute; width: 208px; height: 68px;
   display: flex; align-items: center; gap: 9px; padding: 7px;
-  background: var(--surface); border: 1px solid var(--line);
-  border-left: 4px solid var(--unknown);
+  background: var(--surface);
+  /* Two channels at once: the fill of the left bar is sex, the outline is the
+     family group. They cannot share one channel. */
+  border: 1.5px solid var(--group, var(--line));
+  border-left: 5px solid var(--unknown);
   border-radius: 10px; box-shadow: var(--shadow); overflow: hidden;
   cursor: pointer; contain: layout style paint;
   /* Without this, starting a drag on a card selects its text instead of panning. */
@@ -182,7 +185,7 @@ main { flex: 1; display: flex; min-height: 0; }
    fill the whole card with the sex colour. An outline alone is invisible at
    overview scale, which is exactly where the structure has to read. */
 .world.far .card {
-  padding: 0; border-radius: 8px; border-left-width: 1px;
+  padding: 0; border-radius: 8px; border-left-width: 1.5px;
   background: var(--unknown); box-shadow: none;
 }
 .world.far .card.sex-M { background: var(--male); }

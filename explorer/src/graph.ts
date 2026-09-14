@@ -106,8 +106,16 @@ export function displayName(p: Person): string {
 // names: Жданов / Жданова, Новицкий / Новицкая. Group them under the masculine
 // form, but only when that form actually occurs in this tree — otherwise
 // "Лямина" would be folded into a "Лямин" nobody recorded.
+// The surname a person was born with. Russian women take their husband's name,
+// so grouping by the current one colours sisters as three different families;
+// the birth name groups them with the family they actually descend from.
+export function birthSurname(p: Person): string {
+  const birth = p.alternate_names?.find((n) => n.type === "birth");
+  return birth?.surname_list?.[0]?.surname?.trim() || surname(p);
+}
+
 export function surnameGrouper(people: Person[]): (p: Person) => string {
-  const all = new Set(people.map(surname).filter(Boolean));
+  const all = new Set(people.map(birthSurname).filter(Boolean));
   const canonical = new Map<string, string>();
   for (const name of all) {
     let base = name;
@@ -115,5 +123,5 @@ export function surnameGrouper(people: Person[]): (p: Person) => string {
     else if (name.endsWith("а")) base = name.slice(0, -1);
     canonical.set(name, base !== name && all.has(base) ? base : name);
   }
-  return (p) => canonical.get(surname(p)) ?? surname(p);
+  return (p) => canonical.get(birthSurname(p)) ?? birthSurname(p);
 }

@@ -139,6 +139,21 @@ export function renderScene(
       z.x2 = Math.max(z.x2, x); z.y2 = Math.max(z.y2, y);
     }
   }
+  // Hues spread far enough apart to tell apart, at a lightness that reads on
+  // both themes. Assigned by group size so the largest families are the most
+  // distinct; smaller ones wrap around and repeat, which is acceptable because
+  // they sit far apart on the canvas.
+  const HUES = [8, 32, 52, 86, 122, 152, 176, 200, 224, 258, 288, 320];
+  const ranked = [...groups.values()].sort((a, b) => b.n - a.n);
+  const groupColour = new Map<string, string>(
+    ranked.map((z, i) => [z.name, `hsl(${HUES[i % HUES.length]} 52% 52%)`]),
+  );
+  for (const p of people) {
+    const el = cards.get(p.handle);
+    const colour = groupColour.get(groupOf(p));
+    if (el && colour) el.style.setProperty("--group", colour);
+  }
+
   const zones = [...groups.values()].filter((z) => z.n >= ZONE_MIN)
     .map((z) => ({ ...z, cx: z.cx / z.n, cy: z.cy / z.n }))
     .sort((a, b) => b.n - a.n);
@@ -150,6 +165,7 @@ export function renderScene(
     el.className = "zone";
     el.type = "button";
     el.textContent = `${z.name} · ${z.n}`;
+    el.style.setProperty("--group", groupColour.get(z.name) ?? "var(--line)");
     el.addEventListener("click", (e) => {
       e.stopPropagation();
       zoomToBox(z.x1 - CARD_W, z.y1 - CARD_H, z.x2 + CARD_W, z.y2 + CARD_H);
@@ -341,14 +357,34 @@ export function renderScene(
       walk(out, "down");
       walk(inn, "up");
 
-      // Partners share a family but sit on an in-edge of it, so they are not on
-      // either walk; reach them explicitly.
+      // Partners share a family but sit on an in-edge of it, so neither walk
+      // reaches them.
       for (const { to: family } of out.get(personId(handle)) ?? []) {
         for (const { el, to } of inn.get(family) ?? []) {
           if (to === personId(handle)) continue;
           light(el, "down", 0);
           const card = cardsByNode.get(to);
           if (card) light(card, "down", 0);
+        }
+      }
+
+      // Siblings need a step up to a parent and back down again, so neither walk
+      // finds them. Half-siblings sit in a different family from the same
+      // parent, so it is not enough to take the other children of the person's
+      // own family: go up to each parent and down through every family they
+      // appear in. Only the selected person's siblings — carrying this to every
+      // ancestor would pull in each aunt, uncle and cousin.
+      const me = personId(handle);
+      for (const { to: parentFamily } of inn.get(me) ?? []) {
+        for (const { to: parent } of inn.get(parentFamily) ?? []) {
+          for (const { to: family } of out.get(parent) ?? []) {
+            for (const { el, to } of out.get(family) ?? []) {
+              if (to === me) continue;
+              light(el, "up", 1);
+              const card = cardsByNode.get(to);
+              if (card) light(card, "up", 1);
+            }
+          }
         }
       }
     },
