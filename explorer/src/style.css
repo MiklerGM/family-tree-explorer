@@ -8,6 +8,7 @@
   --edge: #a9a49c;
   --accent: #3b6ea5;
   --accent-up: #a5683b;
+  --accent-side: #7d8b76;
   --male: #cfe0f0;
   --female: #f0d5dd;
   --unknown: #dedbd6;
@@ -23,6 +24,7 @@
     --edge: #5b5f65;
     --accent: #7aa9dd;
   --accent-up: #ddac7a;
+  --accent-side: #9fb098;
     --male: #2a3f55;
     --female: #4a2f3b;
     --unknown: #33363a;
@@ -91,8 +93,12 @@ main { flex: 1; display: flex; min-height: 0; }
 .world.focus .edges path.lit { stroke-width: 2.4; }
 .world.focus .edges path.lit.down { stroke: var(--accent); }
 .world.focus .edges path.lit.up { stroke: var(--accent-up); }
+/* Collateral kin: related, but off the direct line. Thinner and neutral, so a
+   tree full of distant cousins stays a gradient rather than a flood. */
+.world.focus .edges path.lit.side { stroke: var(--accent-side); stroke-width: 1.8; }
 .world.focus .card.lit.down { box-shadow: 0 0 0 1.5px var(--accent), var(--shadow); }
 .world.focus .card.lit.up { box-shadow: 0 0 0 1.5px var(--accent-up), var(--shadow); }
+.world.focus .card.lit.side { box-shadow: 0 0 0 1px var(--accent-side), var(--shadow); }
 .world.focus .card.selected { opacity: 1 !important; }
 .nodes { position: absolute; inset: 0; }
 

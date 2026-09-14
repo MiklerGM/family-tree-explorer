@@ -301,13 +301,13 @@ export function renderScene(
     selected?.classList.remove("selected");
     selected = null;
     for (const el of lit) {
-      el.classList.remove("lit", "up", "down");
+      el.classList.remove("lit", "up", "down", "side");
       (el as HTMLElement).style.removeProperty("opacity");
     }
     lit.length = 0;
     world.classList.remove("focus");
   }
-  const mark = (el: Element, kind: "up" | "down", opacity: number) => {
+  const mark = (el: Element, kind: "up" | "down" | "side", opacity: number) => {
     el.classList.add("lit", kind);
     (el as HTMLElement).style.opacity = String(opacity);
     lit.push(el);
@@ -370,82 +370,86 @@ export function renderScene(
       if (!selected || !handle) return;
       selected.classList.add("selected");
 
-      // Whole branch, not just the immediate family: descendants by following
-      // out-edges, ancestors by following in-edges. Strength fades with distance
-      // so an early ancestor lighting up half the tree still reads as a branch
-      // rather than as everything at once.
-      // Floor stays clear of the dimmed level below, or a distant descendant
-      // would be as faint as the background it is meant to stand out from.
-      const fade = (hop: number) => Math.max(0.6, 1 - hop * 0.07);
+      // Blood relatives, not just the direct line. Descendants are the
+      // out-walk, ancestors the in-walk, and everyone else who shares blood is
+      // a descendant of some ancestor — which covers siblings, half-siblings,
+      // nephews, aunts and cousins under one rule instead of a special case per
+      // kind of relative.
+      //
+      // Direct lines fade slowly so a long line stays readable. Collateral kin
+      // fade faster and to a lower floor: for the youngest people in a tree
+      // almost everyone is a distant cousin, and without that falloff the
+      // highlight would cover four fifths of the canvas evenly.
+      const directFade = (hop: number) => Math.max(0.6, 1 - hop * 0.07);
+      const sideFade = (hop: number) => Math.max(0.32, 0.95 - hop * 0.09);
+
       // Recorded alongside the styling so a development-only check can verify
-      // that the highlight is a connected subgraph. Both bugs this traversal has
-      // had were of one shape: a node lit while the edge reaching it was not.
+      // that the highlight is a connected subgraph: every bug this traversal has
+      // had was a node lit while the edge reaching it stayed dark.
       const litNodes = new Set<string>([personId(handle)]);
       const litEdges: [string, string][] = [];
-      const light = (el: Element, kind: "up" | "down", hop: number) =>
-        mark(el, kind, fade(hop));
-      const lightNode = (name: string, kind: "up" | "down", hop: number) => {
+
+      const kindOf = new Map<string, "up" | "down" | "side">();
+      const light = (el: Element, kind: "up" | "down" | "side", hop: number) =>
+        mark(el, kind, kind === "side" ? sideFade(hop) : directFade(hop));
+      const lightNode = (name: string, kind: "up" | "down" | "side", hop: number) => {
         litNodes.add(name);
         const card = cardsByNode.get(name);
         if (card) light(card, kind, hop);
       };
       const lightEdge = (el: SVGPathElement, a: string, b: string,
-                         kind: "up" | "down", hop: number) => {
+                         kind: "up" | "down" | "side", hop: number) => {
         litEdges.push([a, b]);
         light(el, kind, hop);
       };
-      const walk = (edges: Map<string, Link[]>, kind: "up" | "down") => {
-        const seen = new Set([personId(handle)]);
-        let frontier = [personId(handle)];
-        for (let hop = 0; frontier.length && hop < 64; hop++) {
+
+      const me = personId(handle);
+      /** Breadth-first over one direction, returning what it reached and when. */
+      const walk = (
+        edges: Map<string, Link[]>,
+        kind: "up" | "down" | "side",
+        from: string,
+        startHop = 0,
+        skip: (name: string) => boolean = () => false,
+      ) => {
+        const reached = new Map<string, number>([[from, startHop]]);
+        let frontier = [from];
+        for (let hop = startHop; frontier.length && hop < 128; hop++) {
           const next: string[] = [];
           for (const name of frontier) {
             for (const { el, to } of edges.get(name) ?? []) {
+              if (skip(to)) continue;
               lightEdge(el, name, to, kind, hop);
-              if (seen.has(to)) continue;
-              seen.add(to);
+              if (reached.has(to)) continue;
+              reached.set(to, hop + 1);
               next.push(to);
-              lightNode(to, kind, hop);
+              if (!kindOf.has(to)) { kindOf.set(to, kind); lightNode(to, kind, hop); }
             }
           }
           frontier = next;
         }
+        return reached;
       };
-      walk(out, "down");
-      walk(inn, "up");
+
+      kindOf.set(me, "down");
+      walk(out, "down", me);
+      const ancestors = walk(inn, "up", me);
 
       // Partners share a family but sit on an in-edge of it, so neither walk
-      // reaches them.
-      for (const { to: family } of out.get(personId(handle)) ?? []) {
+      // reaches them; they are kin by marriage, shown as part of the near family.
+      for (const { to: family } of out.get(me) ?? []) {
         for (const { el, to } of inn.get(family) ?? []) {
-          if (to === personId(handle)) continue;
+          if (to === me) continue;
           lightEdge(el, to, family, "down", 0);
-          lightNode(to, "down", 0);
+          if (!kindOf.has(to)) { kindOf.set(to, "down"); lightNode(to, "down", 0); }
         }
       }
 
-      // Siblings need a step up to a parent and back down again, so neither walk
-      // finds them. Half-siblings sit in a different family from the same
-      // parent, so it is not enough to take the other children of the person's
-      // own family: go up to each parent and down through every family they
-      // appear in. Only the selected person's siblings — carrying this to every
-      // ancestor would pull in each aunt, uncle and cousin.
-      const me = personId(handle);
-      for (const { to: parentFamily } of inn.get(me) ?? []) {
-        for (const { to: parent } of inn.get(parentFamily) ?? []) {
-          for (const { el: parentLink, to: family } of out.get(parent) ?? []) {
-            let reached = false;
-            for (const { el, to } of out.get(family) ?? []) {
-              if (to === me) continue;
-              lightEdge(el, family, to, "up", 1);
-              lightNode(to, "up", 1);
-              reached = true;
-            }
-            // The parent's own link into that family, without which a
-            // half-sibling hangs off a junction connected to nothing.
-            if (reached) lightEdge(parentLink, parent, family, "up", 1);
-          }
-        }
+      // Everyone descending from an ancestor: siblings and their lines, aunts,
+      // uncles and cousins all fall out of this.
+      for (const [ancestor, upHops] of ancestors) {
+        if (ancestor === me) continue;
+        walk(out, "side", ancestor, upHops, (to) => to === me);
       }
 
       if (import.meta.env.DEV) assertConnected(handle, litNodes, litEdges);
