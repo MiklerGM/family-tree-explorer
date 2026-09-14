@@ -10,19 +10,27 @@
   <body>
     <header>
       <form id="login">
-        <input id="user" value="owner" size="8" aria-label="user" />
-        <input id="pass" type="password" placeholder="password" size="16" aria-label="password" />
+        <input id="user" value="owner" size="7" aria-label="user" />
+        <input id="pass" type="password" placeholder="password" size="14" aria-label="password" />
         <button>Load tree</button>
       </form>
+      <input id="search" type="search" placeholder="Find a person…" size="20" aria-label="find a person" list="people" />
+      <datalist id="people"></datalist>
+      <span class="spacer"></span>
       <label>direction
         <select id="rankdir"><option value="LR">LR</option><option value="TB">TB</option></select>
       </label>
-      <button id="synthetic">Synthetic 1000</button>
+      <button id="zoomout" title="Zoom out">−</button>
+      <button id="zoomin" title="Zoom in">+</button>
       <button id="fit">Fit all</button>
+      <button id="synthetic" title="Scale check">Synthetic 1000</button>
       <span id="status"></span>
     </header>
     <pre id="metrics"></pre>
-    <div id="canvas"></div>
+    <main>
+      <div id="canvas"></div>
+      <aside id="panel"></aside>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

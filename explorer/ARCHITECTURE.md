@@ -32,11 +32,22 @@ Gramps Web is the source of editable data. The frontend keeps the retrieved obje
 
 [Vite](https://vite.dev/guide/), [Viz API](https://viz-js.com/api/), and [d3-zoom](https://d3js.org/d3-zoom) document the required technical capabilities. Naming these libraries does not imply that they have been benchmarked in the browser.
 
-## First prototype
+## Implemented renderer
 
-The current recommendation is to start with SVG outside React's node tree: the existing drawing makes it easy to validate search, selection, and person details. This preserves the routes already calculated for family relationships. WASM is not needed for the local experiment. The static snapshot is temporary and can become outdated.
+Graphviz runs in a Worker and returns `format: "json"` — node positions, sizes
+and edge splines. The application draws edges into one SVG layer and each person
+as an absolutely positioned HTML card carrying a portrait, name and years.
+Pan/zoom writes one CSS transform on the wrapper element.
 
-If Canvas is preferred for Explorer, the same scenario can be tested in Cytoscape.js. This is a valid choice; there is no need to build an SVG application first just to make a formal comparison. In either case, the working application retrieves people and families from the API, while the existing report serves as reference material.
+This was chosen on measurement, not preference: rendering the full Graphviz SVG
+cost 46.9 ms per frame while panning at 1497 nodes, against 16.3 ms for the
+current approach. The numbers and the reasoning are in the
+[requirements](README.md). Node boxes are declared to Graphviz at the exact pixel
+size of the card, so reserved space matches what is drawn.
+
+Below a zoom threshold the cards drop portraits and text and become plain
+coloured marks. The structure stays readable at overview scale and the browser
+stops laying out text nobody can read.
 
 The DOT output from the native report is useful for the prototype, but it is not the application's data model: it lacks the complete set of facts, API handles, and all distinctions between types of parenthood. The working frontend builds its view from the JSON API.
 

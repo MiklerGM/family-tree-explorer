@@ -1,10 +1,139 @@
-:root { color-scheme: light dark; }
+:root {
+  color-scheme: light dark;
+  --bg: #f6f5f2;
+  --surface: #ffffff;
+  --ink: #1c1b1a;
+  --muted: #6b6864;
+  --line: #cfcbc4;
+  --edge: #a9a49c;
+  --accent: #3b6ea5;
+  --male: #cfe0f0;
+  --female: #f0d5dd;
+  --unknown: #dedbd6;
+  --shadow: 0 1px 2px #0000001f, 0 4px 10px #0000000f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17181a;
+    --surface: #232528;
+    --ink: #e9e7e4;
+    --muted: #9a958e;
+    --line: #3a3d41;
+    --edge: #5b5f65;
+    --accent: #7aa9dd;
+    --male: #2a3f55;
+    --female: #4a2f3b;
+    --unknown: #33363a;
+    --shadow: 0 1px 2px #00000055, 0 6px 16px #00000044;
+  }
+}
 * { box-sizing: border-box; }
-body { margin: 0; font: 13px/1.4 system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
-header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid #8884; }
+body {
+  margin: 0; height: 100dvh; display: flex; flex-direction: column;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg); color: var(--ink);
+}
+
+header {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  padding: 8px 12px; background: var(--surface);
+  border-bottom: 1px solid var(--line); box-shadow: var(--shadow); z-index: 2;
+}
 header form { display: contents; }
-#metrics { margin: 0; padding: 6px 12px; font: 12px/1.5 ui-monospace, monospace; background: #8881; white-space: pre-wrap; }
+header .spacer { flex: 1; }
+input, select, button {
+  font: inherit; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+#status { color: var(--muted); }
+
+#metrics {
+  margin: 0; padding: 6px 12px; font: 11px/1.5 ui-monospace, monospace;
+  color: var(--muted); background: var(--surface);
+  border-bottom: 1px solid var(--line); white-space: pre-wrap; max-height: 9em; overflow: auto;
+}
 #metrics:empty { display: none; }
-#canvas { flex: 1; overflow: hidden; position: relative; }
-#canvas svg { width: 100%; height: 100%; display: block; }
-#status { color: #888; }
+
+main { flex: 1; display: flex; min-height: 0; }
+
+/* ---- canvas ---------------------------------------------------------- */
+#canvas {
+  flex: 1; position: relative; overflow: hidden; cursor: grab;
+  background:
+    radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0) 0 0 / 28px 28px,
+    var(--bg);
+}
+#canvas:active { cursor: grabbing; }
+.world { position: absolute; transform-origin: 0 0; will-change: transform; }
+.edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.edges path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.nodes { position: absolute; inset: 0; }
+
+.card {
+  position: absolute; width: 208px; height: 68px;
+  display: flex; align-items: center; gap: 9px; padding: 7px;
+  background: var(--surface); border: 1px solid var(--line);
+  border-left: 4px solid var(--unknown);
+  border-radius: 10px; box-shadow: var(--shadow); overflow: hidden;
+  cursor: pointer; contain: layout style paint;
+}
+.card.sex-M { border-left-color: var(--male); }
+.card.sex-F { border-left-color: var(--female); }
+.card:hover { border-color: var(--accent); }
+.card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+
+.avatar {
+  width: 52px; height: 52px; flex: none; border-radius: 8px;
+  object-fit: cover; background: var(--unknown);
+}
+.text { min-width: 0; flex: 1; }
+.surname, .given {
+  line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.surname { font-weight: 600; font-size: 12.5px; }
+.given { font-size: 12px; }
+.years { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+.junction {
+  position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%; background: var(--edge);
+}
+
+/* Zoomed out far enough that text is unreadable: drop portraits and text, and
+   fill the whole card with the sex colour. An outline alone is invisible at
+   overview scale, which is exactly where the structure has to read. */
+.world.far .card {
+  padding: 0; border-radius: 8px; border-left-width: 1px;
+  background: var(--unknown); box-shadow: none;
+}
+.world.far .card.sex-M { background: var(--male); }
+.world.far .card.sex-F { background: var(--female); }
+.world.far .card.selected { box-shadow: 0 0 0 4px var(--accent); }
+.world.far .avatar,
+.world.far .text { display: none; }
+
+/* ---- side panel ------------------------------------------------------ */
+#panel {
+  width: 300px; flex: none; padding: 14px; overflow: auto;
+  background: var(--surface); border-left: 1px solid var(--line);
+}
+#panel:empty { display: none; }
+#panel h2 { margin: 0 0 2px; font-size: 16px; }
+#panel .sub { color: var(--muted); margin-bottom: 12px; }
+#panel img.portrait {
+  width: 100%; aspect-ratio: 1; object-fit: cover;
+  border-radius: 10px; background: var(--unknown); margin-bottom: 12px;
+}
+#panel dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0 0 12px; }
+#panel dt { color: var(--muted); }
+#panel dd { margin: 0; }
+#panel ul { margin: 4px 0 12px; padding-left: 18px; }
+#panel li { cursor: pointer; }
+#panel li:hover { color: var(--accent); text-decoration: underline; }
+#panel a { color: var(--accent); }
+
+@media (max-width: 720px) {
+  #panel { position: fixed; inset: auto 0 0 0; width: auto; max-height: 55dvh; border-top: 1px solid var(--line); }
+}

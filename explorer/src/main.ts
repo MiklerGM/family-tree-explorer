@@ -1,15 +1,12 @@
-// Measurement harness and the beginnings of the viewer: load the tree, lay it
-// out in a Worker, insert the SVG, and pan/zoom it. Every stage is timed
-// separately, because a native `dot` run says nothing about the browser.
-import { select } from "d3-selection";
-import { zoom, zoomIdentity, type ZoomBehavior } from "d3-zoom";
-import { login, fetchPeople, fetchFamilies, type Person, type Family } from "./api";
-import { buildDot, defaultLabel } from "./graph";
+// Wires the pieces together: load, lay out in a Worker, render, search, select.
+import { login, fetchPeople, fetchFamilies, thumbUrl, type Person, type Family } from "./api";
+import { buildDot, displayName, years } from "./graph";
+import { renderScene, type Scene } from "./render";
 import { syntheticTree } from "./synthetic";
 import type { LayoutRequest, LayoutResponse } from "./layout.worker";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const statusEl = $("status"), metricsEl = $("metrics"), canvas = $("canvas");
+const statusEl = $("status"), metricsEl = $("metrics"), canvas = $("canvas"), panel = $("panel");
 
 const worker = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module" });
 let requestId = 0;
@@ -26,76 +23,126 @@ const layout = (dot: string) =>
     worker.postMessage({ id, dot } satisfies LayoutRequest);
   });
 
-let zoomBehavior: ZoomBehavior<HTMLElement, unknown> | null = null;
-let fitTransform = zoomIdentity;
+interface Loaded { people: Person[]; families: Family[]; source: string; fetchMs: number }
+let data: Loaded | null = null;
+let scene: Scene | null = null;
+let byHandle = new Map<string, Person>();
+let relations = new Map<string, { parents: string[]; children: string[]; partners: string[] }>();
 
-function mount(svgText: string) {
-  // Graphviz output is inserted as markup, so strip anything active first.
-  const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
-  doc.querySelectorAll("script, foreignObject, a[*|href^='javascript']").forEach((n) => n.remove());
-  const svg = doc.documentElement as unknown as SVGSVGElement;
-  svg.removeAttribute("width");
-  svg.removeAttribute("height");
-  canvas.replaceChildren(svg);
-
-  const root = svg.querySelector("g") as SVGGElement;
-  const base = root.getAttribute("transform") ?? "";
-  zoomBehavior = zoom<HTMLElement, unknown>()
-    .scaleExtent([0.02, 8])
-    // Pan/zoom only changes a transform; it never re-runs layout and never
-    // touches individual nodes.
-    .on("zoom", (e) => root.setAttribute("transform", `${e.transform.toString()} ${base}`));
-  select(canvas as HTMLElement).call(zoomBehavior as never);
-
-  const box = svg.getBBox();
-  const scale = Math.min(canvas.clientWidth / box.width, canvas.clientHeight / box.height) * 0.95;
-  fitTransform = zoomIdentity
-    .translate(
-      (canvas.clientWidth - box.width * scale) / 2,
-      (canvas.clientHeight - box.height * scale) / 2,
-    )
-    .scale(scale);
-  fit();
-}
-
-function fit() {
-  if (zoomBehavior) select(canvas as HTMLElement).call(zoomBehavior.transform as never, fitTransform);
+function indexRelations(people: Person[], families: Family[]) {
+  byHandle = new Map(people.map((p) => [p.handle, p]));
+  relations = new Map(people.map((p) => [p.handle, { parents: [], children: [], partners: [] }]));
+  for (const f of families) {
+    const parents = [f.father_handle, f.mother_handle].filter((h): h is string => !!h && byHandle.has(h));
+    const kids = f.child_ref_list.map((c) => c.ref).filter((h) => byHandle.has(h));
+    for (const p of parents) {
+      const r = relations.get(p)!;
+      r.children.push(...kids);
+      r.partners.push(...parents.filter((o) => o !== p));
+    }
+    for (const k of kids) relations.get(k)!.parents.push(...parents);
+  }
 }
 
 const ms = (n: number) => `${n.toFixed(0)} ms`;
 
-async function render(people: Person[], families: Family[], source: string, fetchMs: number) {
+async function render() {
+  if (!data) return;
+  const { people, families, source, fetchMs } = data;
   const rankdir = ($("rankdir") as HTMLSelectElement).value as "TB" | "LR";
   statusEl.textContent = "laying out…";
 
   let t = performance.now();
-  const dot = buildDot(people, families, { rankdir, label: defaultLabel });
+  const dot = buildDot(people, families, rankdir);
   const buildMs = performance.now() - t;
 
   const res = await layout(dot);
-  if (res.error) { statusEl.textContent = `layout failed: ${res.error}`; return; }
+  if (res.error || !res.graph) { statusEl.textContent = `layout failed: ${res.error}`; return; }
 
   t = performance.now();
-  mount(res.svg!);
-  const mountMs = performance.now() - t;
+  scene = renderScene(canvas, res.graph, people, showPerson);
+  const drawMs = performance.now() - t;
 
-  const svg = canvas.querySelector("svg")!;
-  const box = svg.getBBox();
+  const [, , bbW, bbH] = res.graph.bb.split(",").map(Number);
   metricsEl.textContent = [
-    `source        ${source}`,
-    `people        ${people.length}    families ${families.length}` +
-      `    nodes ${people.length + families.length}`,
-    `dom elements  ${svg.querySelectorAll("*").length}`,
-    `geometry      ${box.width.toFixed(0)} x ${box.height.toFixed(0)}` +
-      `  (ratio ${(box.width / box.height).toFixed(2)}:1, rankdir ${rankdir})`,
-    `fetch         ${ms(fetchMs)}`,
-    `build dot     ${ms(buildMs)}   ${(dot.length / 1024).toFixed(0)} KiB`,
-    `wasm init     ${ms(res.initMs)}`,
-    `layout        ${ms(res.layoutMs)}`,
-    `mount svg     ${ms(mountMs)}   ${(res.svg!.length / 1024).toFixed(0)} KiB`,
-    `total         ${ms(fetchMs + buildMs + res.initMs + res.layoutMs + mountMs)}`,
+    `source ${source}   people ${people.length}   families ${families.length}` +
+      `   nodes ${scene.nodeCount}   dom ${canvas.querySelectorAll("*").length}`,
+    `geometry ${bbW.toFixed(0)}x${bbH.toFixed(0)} (${(bbW / bbH).toFixed(2)}:1 ${rankdir})   ` +
+      `fetch ${ms(fetchMs)}   dot ${ms(buildMs)}   wasm ${ms(res.initMs)}   ` +
+      `layout ${ms(res.layoutMs)}   draw ${ms(drawMs)}`,
   ].join("\n");
   statusEl.textContent = "";
+
+  const list = $("people") as HTMLDataListElement;
+  list.replaceChildren(...people.map((p) => {
+    const o = document.createElement("option");
+    o.value = displayName(p);
+    return o;
+  }));
+}
+
+function showPerson(handle: string | null) {
+  scene?.select(handle);
+  if (!handle) { panel.replaceChildren(); return; }
+  const p = byHandle.get(handle);
+  if (!p) return;
+  const rel = relations.get(handle)!;
+
+  const frag = document.createDocumentFragment();
+  const media = p.media_list[0];
+  if (media) {
+    const img = document.createElement("img");
+    img.className = "portrait";
+    img.src = thumbUrl(media.ref, 400);
+    img.alt = "";
+    frag.appendChild(img);
+  }
+  const h = document.createElement("h2");
+  h.textContent = displayName(p);
+  frag.appendChild(h);
+  const sub = document.createElement("div");
+  sub.className = "sub";
+  sub.textContent = years(p) || "dates unknown";
+  frag.appendChild(sub);
+
+  const dl = document.createElement("dl");
+  for (const [k, v] of [
+    ["Born", p.profile?.birth?.date],
+    ["Died", p.profile?.death?.date],
+    ["ID", p.gramps_id],
+  ] as const) {
+    if (!v) continue;
+    const dt = document.createElement("dt"); dt.textContent = k;
+    const dd = document.createElement("dd"); dd.textContent = v;
+    dl.append(dt, dd);
+  }
+  frag.appendChild(dl);
+
+  for (const [title, handles] of [
+    ["Parents", rel.parents], ["Partners", [...new Set(rel.partners)]], ["Children", rel.children],
+  ] as const) {
+    if (!handles.length) continue;
+    const hd = document.createElement("div");
+    hd.className = "sub";
+    hd.textContent = title;
+    const ul = document.createElement("ul");
+    for (const h2 of handles) {
+      const li = document.createElement("li");
+      li.textContent = displayName(byHandle.get(h2)!);
+      li.onclick = () => { showPerson(h2); scene?.focus(h2); };
+      ul.appendChild(li);
+    }
+    frag.append(hd, ul);
+  }
+
+  const a = document.createElement("a");
+  a.href = `http://localhost:8080/person/${encodeURIComponent(p.gramps_id)}`;
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.textContent = "Open in Gramps Web →";
+  frag.appendChild(a);
+
+  panel.replaceChildren(frag);
 }
 
 $("login").addEventListener("submit", async (e) => {
@@ -105,7 +152,9 @@ $("login").addEventListener("submit", async (e) => {
     const t = performance.now();
     await login(($("user") as HTMLInputElement).value, ($("pass") as HTMLInputElement).value);
     const [people, families] = await Promise.all([fetchPeople(), fetchFamilies()]);
-    await render(people, families, "Gramps Web API", performance.now() - t);
+    indexRelations(people, families);
+    data = { people, families, source: "Gramps Web API", fetchMs: performance.now() - t };
+    await render();
   } catch (err) {
     statusEl.textContent = String(err);
   }
@@ -114,7 +163,21 @@ $("login").addEventListener("submit", async (e) => {
 $("synthetic").addEventListener("click", async () => {
   const t = performance.now();
   const { people, families } = syntheticTree(1000);
-  await render(people, families, "synthetic", performance.now() - t);
+  indexRelations(people, families);
+  data = { people, families, source: "synthetic", fetchMs: performance.now() - t };
+  await render();
 });
 
-$("fit").addEventListener("click", fit);
+$("rankdir").addEventListener("change", render);
+$("fit").addEventListener("click", () => scene?.fit());
+$("zoomin").addEventListener("click", () => scene?.zoomBy(1.4));
+$("zoomout").addEventListener("click", () => scene?.zoomBy(1 / 1.4));
+
+$("search").addEventListener("change", (e) => {
+  const value = (e.target as HTMLInputElement).value.trim().toLowerCase();
+  if (!value || !data) return;
+  const hit = data.people.find((p) => displayName(p).toLowerCase() === value)
+    ?? data.people.find((p) => displayName(p).toLowerCase().includes(value));
+  if (hit) { showPerson(hit.handle); scene?.focus(hit.handle); }
+  else statusEl.textContent = "not found";
+});

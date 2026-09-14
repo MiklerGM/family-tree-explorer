@@ -10,6 +10,7 @@ export function syntheticTree(peopleCount: number): { people: Person[]; families
     gramps_id: `I${String(i).padStart(4, "0")}`,
     family_list: [],
     parent_family_list: [],
+    media_list: [],
     profile: {
       name_display: `Фамилия${i}, Имя Отчество${i % 97}`,
       sex: i % 2 ? "M" : "F",

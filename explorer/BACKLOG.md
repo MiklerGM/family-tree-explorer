@@ -1,21 +1,28 @@
 # Backlog
 
-Status as of September 14, 2026: a measurement harness and a working full-graph
-view exist; search, selection and the person panel do not. [Goal and requirements](README.md), [architecture](ARCHITECTURE.md).
+Status as of September 14, 2026: the full-graph view works — person cards with
+portraits, search, selection and a details panel. Built from API data, rendered
+with Graphviz geometry plus HTML cards. [Goal and requirements](README.md), [architecture](ARCHITECTURE.md).
 
 ## 1. Validate the core UX
 
 - [x] Create a minimal TypeScript + Vite application. **React deferred**: the
       measurement harness needs no framework, and the choice is better made once
       the interface work begins.
-- [x] Choose the first renderer: SVG in a dedicated container. Canvas/Cytoscape
-      remains the alternative; see the pan/zoom measurement in the requirements.
+- [x] Choose the first renderer: Graphviz geometry, SVG edge layer, HTML cards.
+      Measurement retired the Canvas question for the stated target — pan/zoom
+      went from 46.9 ms to 16.3 ms per frame at 1497 nodes.
 - [x] Display the complete graph, built from API handles rather than the report DOT.
-- [x] Add pan/zoom and “Fit all” via `d3-zoom`. Zoom buttons, touch and trackpad
+- [x] Add pan/zoom, zoom buttons and “Fit all” via `d3-zoom`. Touch and trackpad
       input are still unchecked.
-- [ ] Check long names, family connections, multiple partnerships, and the three isolated people.
-- [ ] Map nodes to the people returned by the API; add search and highlighting. Do not use `nodeN` as a person's key.
-- [ ] Open a simple panel for the selected person, including a link to the standard Gramps Web interface.
+- [x] Map nodes to the people returned by the API through handles; add search and
+      selection highlighting.
+- [x] Open a panel for the selected person with portrait, dates, relatives and a
+      link to the standard Gramps Web interface.
+- [ ] Check long names, multiple partnerships, and the three isolated people
+      against the rendered graph rather than against the data.
+- [ ] Decide whether React is worth introducing now that the panel and search
+      exist as plain DOM.
 
 Done when any of the 154 people can be found, zoomed to, opened in a panel, and followed by a return to the overview. Search and selection keep everyone else on the canvas and do not trigger layout recalculation.
 

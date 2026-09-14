@@ -1,12 +1,21 @@
 // Gramps Web API client. Only the reads the graph needs.
 // Requests go through the Vite proxy, so the browser stays on one origin.
 
+export interface MediaRef { ref: string }
 export interface Person {
   handle: string;
   gramps_id: string;
   family_list: string[];
   parent_family_list: string[];
-  profile?: { name_display?: string; sex?: string; birth?: Dated; death?: Dated };
+  media_list: MediaRef[];
+  profile?: {
+    name_display?: string;
+    name_given?: string;
+    name_surname?: string;
+    sex?: string;
+    birth?: Dated;
+    death?: Dated;
+  };
 }
 interface Dated { date?: string }
 
@@ -49,9 +58,17 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T[]> {
 
 export const fetchPeople = (signal?: AbortSignal) =>
   get<Person>(
-    "/api/people/?keys=handle,gramps_id,family_list,parent_family_list,profile&profile=self",
+    "/api/people/?keys=handle,gramps_id,family_list,parent_family_list,media_list,profile" +
+      "&profile=self",
     signal,
   );
+
+// Thumbnails are loaded by <img>, which cannot send an Authorization header, so
+// the token goes in the query string. It stays in memory and in the request URL;
+// it is never written to the bundle or to the page address.
+export function thumbUrl(mediaHandle: string, size: number): string {
+  return `/api/media/${mediaHandle}/thumbnail/${size}?square=1&jwt=${encodeURIComponent(token ?? "")}`;
+}
 
 export const fetchFamilies = (signal?: AbortSignal) =>
   get<Family>(

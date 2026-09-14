@@ -72,30 +72,45 @@ desktop Linux) against the live API. Layout runs in a Worker; `dot` is the engin
 
 | Stage | Real tree, 213 nodes | Synthetic, 1497 nodes |
 |---|---:|---:|
-| Fetch people + families | 116 ms | — |
-| Build DOT | 5 ms (37 KiB) | 6 ms (197 KiB) |
-| WASM init (cold / warm) | 25 ms / 0 ms | 0 ms |
-| Layout | 90 ms | 1292 ms |
-| Insert SVG | 24 ms (189 KiB) | 171 ms (1355 KiB) |
-| DOM elements | 1 514 | 13 382 |
-| Pan/zoom per frame | 16.4 ms | 46.9 ms |
+| Fetch people + families | 126 ms | — |
+| Build DOT | 4 ms | 5 ms |
+| WASM init (cold / warm) | 23 ms / 0 ms | 0 ms |
+| Layout | 148 ms | 1498 ms |
+| Draw scene | 32 ms | 131 ms |
+| DOM elements | 1 118 | 7 796 |
+| Pan/zoom per frame | 16.2 ms | 16.3 ms |
 
 What this settles:
 
-- **WASM initialization is not a risk.** 25 ms once, then nothing. It does not
+- **WASM initialization is not a risk.** 23 ms once, then nothing. It does not
   justify avoiding `@viz-js/viz`, and the prototype does not need a static SVG.
-- **Layout dominates at scale but does not block the UI.** 1.3 s for 1497 nodes
+- **Layout dominates at scale but does not block the UI.** 1.5 s for 1497 nodes
   runs in the Worker; input and navigation stay responsive.
-- **Pan/zoom is the real SVG limit.** At 213 nodes the 16.4 ms figure is simply
-  the animation frame — the work is free. At 1497 nodes it grows to 46.9 ms,
-  roughly 21 fps, with 13 382 DOM elements transformed per frame. Usable, not
-  smooth. This is the number a Canvas renderer would have to beat, and the first
-  concrete argument in that comparison.
-- **Layout direction confirmed in the browser.** With the same data and labels,
-  `TB` yields a 9.82:1 aspect ratio and `LR` 0.73:1. `LR` is the sensible default;
-  `TB` produces a canvas too wide to use as an overview.
+- **Pan/zoom is free at the validation target.** 16.3 ms per frame is the
+  animation frame itself: the work disappears into it. This is the measurement
+  that changed the renderer decision, see below.
+- **Layout direction confirmed in the browser.** With identical data and card
+  sizes, `TB` yields 11184x1213 (9.22:1) and `LR` 2333x3974 (0.59:1). `LR` is the
+  default; `TB` produces a canvas too wide to use as an overview.
 
 Phone behavior, touch input, and HiDPI text sharpness are still unmeasured.
+
+### The renderer question, answered by measurement
+
+The first prototype let Graphviz render the whole SVG. Pan/zoom then cost
+**46.9 ms per frame** at 1497 nodes — roughly 21 fps — because every one of
+13 382 SVG elements was transformed on each frame. That was the strongest
+argument for moving to Canvas.
+
+The current renderer uses Graphviz for **geometry only** (`format: "json"`,
+which carries node positions and edge splines), draws edges as one SVG layer,
+and draws people as absolutely positioned HTML cards. Pan/zoom writes a single
+CSS transform on the wrapper, so its cost no longer scales with the tree:
+**16.3 ms per frame at the same 1497 nodes**, with 7 796 DOM elements.
+
+So Canvas is not needed for the stated target, and rich cards — portraits,
+themed styling, ordinary CSS and DOM events — come for free. The Canvas option
+stays on the table only if the target grows well beyond ~1000 people.
 
 Object counts in Gramps after import do not prove that the AT5 migration is complete. This work concerns browsing the existing database; migration validation remains a separate task.
 
@@ -103,9 +118,15 @@ Object counts in Gramps after import do not prove that the AT5 migration is comp
 
 React + TypeScript + Vite for the application; the existing Gramps Web API for data. Layout and rendering are separate concerns. React manages search, detail panels, and the graph container; a separate renderer manages nodes, edges, and the camera.
 
-The initial candidate remains Graphviz + SVG in a dedicated DOM container accessed through a `ref`, with `d3-zoom` for navigation. SVG nodes do not need to be individual React components. The existing SVG is suitable for an initial local experiment; the working graph is built from API data. SVG is the output of a particular renderer, not the application's data model.
+The implemented renderer takes geometry from Graphviz and draws everything
+itself: edges in a single SVG layer, people as HTML cards. This keeps portraits,
+theming and DOM events simple while pan/zoom stays a single transform. See the
+measurement above for why this replaced full-SVG rendering, and the
+[architecture](ARCHITECTURE.md) for the integration boundaries.
 
-Canvas is a viable alternative renderer. Cytoscape.js is worth considering for its built-in events, node selection, and navigation. The choice depends on interactions, presentation, and measurements, not only the number of people. Transferring Graphviz coordinates alone does not preserve edge routes. The comparison and integration boundaries are described in the [architecture](ARCHITECTURE.md).
+Note that Graphviz JSON does carry edge splines, so moving the geometry to
+another renderer does not by itself lose the routes — only a naive
+positions-only transfer does.
 
 ## Decisions still open for discussion
 
