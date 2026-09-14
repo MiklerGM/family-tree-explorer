@@ -302,6 +302,12 @@ Three things that are easy to get wrong:
   recorded as events with `et_id=1` where the person takes the generic "participant" role
   (26). Events must not be filtered by type: skip only the person's own birth and death
   (`Persons.birth_id`/`death_id`), marriage events, and parent/child roles in `BIRT`/`ADOP`.
+* **An empty "Фамилия" does not mean the person has no surname.** Agelong leaves
+  `f_id=64` empty when only the birth surname `f_id=65` is recorded — 10 people
+  here. Writing `f_id=64` into the GEDCOM name verbatim produces a nameless
+  primary name with the real one demoted to an alias, which then propagates into
+  every downstream tool. Fall back to `f_id=65`, and emit a separate birth name
+  only when both are present and differ.
 * **`Places.maskfull` is a bitmask of levels**, not a flag: `1` = the place itself,
   `3` = plus its parent, `7` = plus the grandparent, then `15` and `31`. Field `f_id=93`
   stores only the place's own name ("Воронеж"); the full path ("Воронеж, Россия") is

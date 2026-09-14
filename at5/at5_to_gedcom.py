@@ -132,8 +132,12 @@ def emit():
         s = strs.get((P, pid), {})
         out(0, f"@I{pid}@", "INDI")
         name = f"{s.get(GIVEN,'')} {s.get(PATRON,'')}".strip()
-        out(1, "NAME", f"{name} /{s.get(SURNAME,'')}/")
-        if s.get(MAIDEN) and s[MAIDEN] != s.get(SURNAME):
+        # Agelong leaves "Фамилия" empty when only the birth surname is recorded,
+        # so taking it blindly produces a nameless primary name with the real one
+        # demoted to an alias.
+        last = s.get(SURNAME) or s.get(MAIDEN, "")
+        out(1, "NAME", f"{name} /{last}/")
+        if s.get(SURNAME) and s.get(MAIDEN) and s[SURNAME] != s[MAIDEN]:
             out(1, "NAME", f"{name} /{s[MAIDEN]}/"); out(2, "TYPE", "birth")
         out(1, "SEX", {1: "M", 2: "F"}.get(sex, "U"))
         if b: event(1, "BIRT", b)
