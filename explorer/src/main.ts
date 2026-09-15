@@ -1,8 +1,15 @@
 // Wires the pieces together: load, lay out in a Worker, render, search, select.
 import { login, logout, resume, hasStoredSession, fetchPeople, fetchFamilies, fetchEvents,
-  fetchPlaces, thumbUrl, type Person, type Family, type GrampsEvent } from "./api";
+  fetchPlaces, fetchMedia, thumbUrl, fileUrl, type Person, type Family,
+  type GrampsEvent } from "./api";
 import { buildDot, displayName, years } from "./graph";
 import { estimateYears, type Chronology, type LifeState } from "./chronology";
+
+// Where the standard interface lives. Same origin in deployment; in development
+// Vite proxies /api here, but links must point at the real thing.
+const GRAMPS_WEB = "http://localhost:8080";
+const grampsLink = (kind: "person" | "event", id: string) =>
+  `${GRAMPS_WEB}/${kind}/${encodeURIComponent(id)}`;
 import { indexRelations as buildKinIndex, findKin, selfTestKin, type RelationIndex } from "./relations";
 import { findIssues, type Issue } from "./issues";
 import { renderScene, type Scene } from "./render";
@@ -38,6 +45,7 @@ let kinIndex: RelationIndex | null = null;
 /** Events touching each person, their own and those of families they are in. */
 let lifeOf = new Map<string, GrampsEvent[]>();
 let placeName = new Map<string, string>();
+let mediaId = new Map<string, string>();
 let issues: Issue[] = [];
 /** When set, the next person picked is measured against this one. */
 let kinAnchor: string | null = null;
@@ -133,6 +141,21 @@ async function render() {
   }));
 }
 
+// A thumbnail is enough to recognise a photograph but not to look at one.
+const viewer = $<HTMLDialogElement>("viewer");
+const viewerImg = viewer.querySelector("img") as HTMLImageElement;
+function openViewer(mediaHandle: string, caption: string) {
+  viewerImg.src = fileUrl(mediaHandle);
+  $("viewer-caption").textContent = caption;
+  const id = mediaId.get(mediaHandle);
+  const link = $<HTMLAnchorElement>("viewer-link");
+  link.hidden = !id;
+  if (id) link.href = `${GRAMPS_WEB}/media/${encodeURIComponent(id)}`;
+  viewer.showModal();
+}
+$("viewer-close").addEventListener("click", () => viewer.close());
+viewer.addEventListener("click", (e) => { if (e.target === viewer) viewer.close(); });
+
 function showPerson(handle: string | null) {
   panel.dataset.view = "";
   if (!(kinAnchor && handle && kinAnchor !== handle)) scene?.select(handle);
@@ -148,6 +171,7 @@ function showPerson(handle: string | null) {
     img.className = "portrait";
     img.src = thumbUrl(media.ref, 400);
     img.alt = "";
+    img.onclick = () => openViewer(media.ref, displayName(p));
     frag.appendChild(img);
   }
   const h = document.createElement("h2");
@@ -192,9 +216,14 @@ function showPerson(handle: string | null) {
     ul.className = "life";
     for (const e of life) {
       const li = document.createElement("li");
-      const head = document.createElement("span");
+      // The event page in the standard interface carries everything this
+      // summary leaves out — sources, notes, every participant.
+      const head = document.createElement("a");
       head.className = "life-type";
       head.textContent = e.type;
+      head.href = grampsLink("event", e.gramps_id);
+      head.target = "_blank";
+      head.rel = "noopener";
       li.appendChild(head);
       const when = eventDate(e);
       if (when) {
@@ -219,7 +248,8 @@ function showPerson(handle: string | null) {
           const img = document.createElement("img");
           img.loading = "lazy";
           img.alt = "";
-          img.src = thumbUrl(m.ref, 160);
+          img.src = thumbUrl(m.ref, 240);
+          img.onclick = () => openViewer(m.ref, `${e.type}${when ? ` · ${when}` : ""}`);
           strip.appendChild(img);
         }
         li.appendChild(strip);
@@ -281,7 +311,7 @@ function showPerson(handle: string | null) {
   frag.appendChild(kinBox);
 
   const a = document.createElement("a");
-  a.href = `http://localhost:8080/person/${encodeURIComponent(p.gramps_id)}`;
+  a.href = grampsLink("person", p.gramps_id);
   a.target = "_blank";
   a.rel = "noopener";
   a.textContent = "Open in Gramps Web →";
@@ -291,9 +321,10 @@ function showPerson(handle: string | null) {
 }
 
 async function loadTree(t: number) {
-  const [people, families, events, places] = await Promise.all(
-    [fetchPeople(), fetchFamilies(), fetchEvents(), fetchPlaces()]);
+  const [people, families, events, places, media] = await Promise.all(
+    [fetchPeople(), fetchFamilies(), fetchEvents(), fetchPlaces(), fetchMedia()]);
   placeName = new Map(places.map((p) => [p.handle, p.name?.value ?? ""]));
+  mediaId = new Map(media.map((m) => [m.handle, m.gramps_id]));
   indexLife(people, families, events);
   indexRelations(people, families);
   data = {

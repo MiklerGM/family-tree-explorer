@@ -32,11 +32,18 @@ export interface PersonRef { ref: string; rel: string }
 
 export interface GrampsEvent {
   handle: string;
+  gramps_id: string;
   type: string;
   description: string;
   place: string | null;
   media_list: MediaRef[];
   date: { text?: string; sortval?: number; year?: number; dateval?: number[] };
+}
+
+export interface GrampsMedia {
+  handle: string;
+  gramps_id: string;
+  desc: string;
 }
 
 export interface GrampsPlace {
@@ -151,7 +158,11 @@ export const fetchPeople = (signal?: AbortSignal) =>
   );
 
 export const fetchEvents = (signal?: AbortSignal) =>
-  get<GrampsEvent>("/api/events/?keys=handle,type,description,place,date,media_list", signal);
+  get<GrampsEvent>(
+    "/api/events/?keys=handle,gramps_id,type,description,place,date,media_list", signal);
+
+export const fetchMedia = (signal?: AbortSignal) =>
+  get<GrampsMedia>("/api/media/?keys=handle,gramps_id,desc", signal);
 
 export const fetchPlaces = (signal?: AbortSignal) =>
   get<GrampsPlace>("/api/places/?keys=handle,name", signal);
@@ -161,6 +172,11 @@ export const fetchPlaces = (signal?: AbortSignal) =>
 // it is never written to the bundle or to the page address.
 export function thumbUrl(mediaHandle: string, size: number): string {
   return `/api/media/${mediaHandle}/thumbnail/${size}?square=1&jwt=${encodeURIComponent(token ?? "")}`;
+}
+
+/** The original file, for looking at a photograph rather than recognising it. */
+export function fileUrl(mediaHandle: string): string {
+  return `/api/media/${mediaHandle}/file?jwt=${encodeURIComponent(token ?? "")}`;
 }
 
 export const fetchFamilies = (signal?: AbortSignal) =>
