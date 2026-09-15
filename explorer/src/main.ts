@@ -2,7 +2,7 @@
 import { login, logout, resume, hasStoredSession, fetchPeople, fetchFamilies, thumbUrl,
   type Person, type Family } from "./api";
 import { buildDot, displayName, years } from "./graph";
-import { estimateYears, type Chronology } from "./chronology";
+import { estimateYears, type Chronology, type LifeState } from "./chronology";
 import { indexRelations as buildKinIndex, findKin, selfTestKin, type RelationIndex } from "./relations";
 import { findIssues, type Issue } from "./issues";
 import { renderScene, type Scene } from "./render";
@@ -87,6 +87,9 @@ async function render() {
       `layout ${ms(res.layoutMs)}   draw ${ms(drawMs)}`,
   ].join("\n");
   statusEl.textContent = "";
+
+  resetTimeRange();
+  applyTime();
 
   const list = $("people") as HTMLDataListElement;
   list.replaceChildren(...people.map((p) => {
@@ -245,6 +248,43 @@ $("synthetic").addEventListener("click", async () => {
   };
   await render();
 });
+
+// A movable "now". Everyone stays on the canvas; only the marking changes.
+const nowOn = $("nowon") as HTMLInputElement;
+const nowSlider = $("now") as HTMLInputElement;
+
+function applyTime() {
+  if (!scene || !data) return;
+  const on = nowOn.checked;
+  nowSlider.disabled = !on;
+  const year = Number(nowSlider.value);
+  $("nowyear").textContent = on ? String(year) : "—";
+  const chrono = data.chrono;
+  scene.setTime(on ? year : null, (h) => chrono.stateAt(h, year));
+  if (!on) { statusEl.textContent = ""; return; }
+  const count: Record<string, number> = { alive: 0, dead: 0, presumed: 0, unborn: 0, unknown: 0 };
+  for (const p of data.people) {
+    const s: LifeState = chrono.stateAt(p.handle, year);
+    count[s]++;
+  }
+  statusEl.textContent = `${count.alive} alive · ${count.dead} dead · ` +
+    `${count.presumed} presumed · ${count.unborn} unborn`;
+}
+
+function resetTimeRange() {
+  if (!data) return;
+  const years = [...data.chrono.year.values()];
+  if (!years.length) return;
+  const min = Math.min(...years), max = Math.max(Math.max(...years), new Date().getFullYear());
+  nowSlider.min = String(min);
+  nowSlider.max = String(max);
+  if (!nowSlider.value || Number(nowSlider.value) < min || Number(nowSlider.value) > max) {
+    nowSlider.value = String(max);
+  }
+}
+
+nowOn.addEventListener("change", applyTime);
+nowSlider.addEventListener("input", applyTime);
 
 $("rankdir").addEventListener("change", render);
 $("step").addEventListener("change", render);

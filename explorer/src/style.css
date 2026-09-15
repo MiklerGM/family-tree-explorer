@@ -9,6 +9,7 @@
   --accent: #3b6ea5;
   --accent-up: #a5683b;
   --accent-side: #7a52a8;
+  --accent-alive: #2e8b57;
   --male: #cfe0f0;
   --female: #f0d5dd;
   --unknown: #dedbd6;
@@ -25,6 +26,7 @@
     --accent: #7aa9dd;
   --accent-up: #ddac7a;
   --accent-side: #b79ae0;
+  --accent-alive: #57c98a;
     --male: #2a3f55;
     --female: #4a2f3b;
     --unknown: #33363a;
@@ -54,6 +56,9 @@ button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
 #status { color: var(--muted); }
 #hint { color: var(--muted); font-size: 12px; }
+#nowbox { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+#nowbox output { font-variant-numeric: tabular-nums; color: var(--ink); min-width: 4ch; }
+#nowbox input[type=range] { width: 130px; padding: 0; }
 @media (max-width: 1100px) { #hint { display: none; } }
 
 #metrics {
@@ -88,7 +93,27 @@ main { flex: 1; display: flex; min-height: 0; }
    until something narrows them down. */
 .world.focus .edges path { opacity: .1; }
 .world.focus .card { opacity: .22; }
-.world.focus .junction { opacity: .18; }
+.world.focus /* The reading year. Everyone stays visible; the marking is what changes, so a
+   person who is not yet born is faint rather than absent. */
+.now {
+  position: absolute; pointer-events: none; z-index: 1;
+  border-top: 2px solid var(--accent); opacity: .85;
+}
+.now.vertical { border-top: none; border-left: 2px solid var(--accent); }
+.now span {
+  position: absolute; left: 0; top: -11px; padding: 1px 8px;
+  background: var(--accent); color: #fff; border-radius: 999px;
+  font: 600 13px/1.4 system-ui, sans-serif;
+}
+/* filter composes with the highlight's opacity instead of fighting it */
+.world.timed .card.dead { filter: grayscale(1) opacity(.62); }
+/* No death was recorded; this one is inferred from a plausible lifetime, so it
+   must not look as settled as a date somebody wrote down. */
+.world.timed .card.presumed { filter: grayscale(.75) opacity(.45); border-style: dashed; }
+.world.timed .card.unborn { filter: opacity(.22); }
+.world.timed .card.alive { box-shadow: 0 0 0 1.5px var(--accent-alive), var(--shadow); }
+
+.junction { opacity: .18; }
 /* Branch highlighting. Descendants and ancestors get different colours so the
    direction of a line is readable; inline opacity fades them with distance. */
 .world.focus .edges path.lit { stroke-width: 2.4; }
@@ -178,6 +203,26 @@ main { flex: 1; display: flex; min-height: 0; }
 
 /* A family is a junction, not an event: parents join here and children hang off
    it. Drawn as a ring so it reads as a connector rather than another person. */
+/* The reading year. Everyone stays visible; the marking is what changes, so a
+   person who is not yet born is faint rather than absent. */
+.now {
+  position: absolute; pointer-events: none; z-index: 1;
+  border-top: 2px solid var(--accent); opacity: .85;
+}
+.now.vertical { border-top: none; border-left: 2px solid var(--accent); }
+.now span {
+  position: absolute; left: 0; top: -11px; padding: 1px 8px;
+  background: var(--accent); color: #fff; border-radius: 999px;
+  font: 600 13px/1.4 system-ui, sans-serif;
+}
+/* filter composes with the highlight's opacity instead of fighting it */
+.world.timed .card.dead { filter: grayscale(1) opacity(.62); }
+/* No death was recorded; this one is inferred from a plausible lifetime, so it
+   must not look as settled as a date somebody wrote down. */
+.world.timed .card.presumed { filter: grayscale(.75) opacity(.45); border-style: dashed; }
+.world.timed .card.unborn { filter: opacity(.22); }
+.world.timed .card.alive { box-shadow: 0 0 0 1.5px var(--accent-alive), var(--shadow); }
+
 .junction {
   position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px;
   border-radius: 50%; background: var(--bg); border: 2.5px solid var(--edge);

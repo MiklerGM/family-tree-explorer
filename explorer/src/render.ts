@@ -8,7 +8,7 @@ import "d3-transition"; // gives d3 selections .transition(), used for camera mo
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { thumbUrl, type Person } from "./api";
 import { CARD_W, CARD_H, surname, surnameGrouper, givenName, displayName, years, personId } from "./graph";
-import type { Chronology } from "./chronology";
+import type { Chronology, LifeState } from "./chronology";
 import type { GvGraph, GvNode } from "./layout.worker";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -27,6 +27,8 @@ export interface Scene {
   select(handle: string | null): void;
   /** Lights the chain of people linking a pair, leaving the rest dimmed. */
   highlightPath(handles: string[]): void;
+  /** Marks everyone as of a given year, or clears the marking when null. */
+  setTime(year: number | null, state: (handle: string) => LifeState): void;
   readonly nodeCount: number;
 }
 
@@ -176,6 +178,14 @@ export function renderScene(
     return el;
   });
 
+  // A movable "now": the year the tree is being read at. Drawn across the
+  // canvas like a band, so it reads against the same axis as the birth years.
+  const nowLine = document.createElement("div");
+  nowLine.className = `now ${opts.rankdir === "TB" ? "horizontal" : "vertical"}`;
+  nowLine.hidden = true;
+  const nowLabel = document.createElement("span");
+  nowLine.appendChild(nowLabel);
+
   const axis = document.createElement("div");
   axis.className = `axis ${opts.rankdir === "TB" ? "left" : "top"}`;
   const tickEls = ticks.map((t) => {
@@ -186,6 +196,7 @@ export function renderScene(
     return el;
   });
 
+  world.appendChild(nowLine);
   container.replaceChildren(world);
   if (zones.length) container.appendChild(zoneLayer);
   if (ticks.length) container.appendChild(axis);
@@ -275,6 +286,22 @@ export function renderScene(
 
   const apply = (t: ZoomTransform) => sel.transition().duration(350).call(behavior.transform as never, t);
 
+  /** Interpolates between the laid-out year bands; outside them, extrapolates
+   *  from the nearest pair so the marker still moves at the ends. */
+  function positionOfYear(y: number): number | null {
+    if (ticks.length < 2) return null;
+    const pts = ticks.map((t) => ({ year: Number(t.year), at: t.at }))
+      .sort((a, b) => a.year - b.year);
+    let lo = pts[0], hi = pts[pts.length - 1];
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i].year >= y) { lo = pts[i - 1]; hi = pts[i]; break; }
+    }
+    if (y <= pts[0].year) { lo = pts[0]; hi = pts[1]; }
+    if (y >= pts[pts.length - 1].year) { lo = pts[pts.length - 2]; hi = pts[pts.length - 1]; }
+    if (hi.year === lo.year) return lo.at;
+    return lo.at + ((y - lo.year) / (hi.year - lo.year)) * (hi.at - lo.at);
+  }
+
   function zoomToBox(x1: number, y1: number, x2: number, y2: number) {
     const k = Math.min(
       container.clientWidth / Math.max(x2 - x1, 1),
@@ -361,6 +388,21 @@ export function renderScene(
       }
       selected = cards.get(handles[0]) ?? null;
       selected?.classList.add("selected");
+    },
+
+    setTime(year, state) {
+      for (const [handle, el] of cards) {
+        el.classList.remove("unborn", "alive", "dead", "presumed");
+        if (year !== null) el.classList.add(state(handle));
+      }
+      world.classList.toggle("timed", year !== null);
+      if (year === null) { nowLine.hidden = true; return; }
+      const at = positionOfYear(year);
+      nowLine.hidden = at === null;
+      if (at === null) return;
+      nowLabel.textContent = String(year);
+      if (opts.rankdir === "TB") { nowLine.style.top = `${at}px`; nowLine.style.width = `${bbW}px`; }
+      else { nowLine.style.left = `${at}px`; nowLine.style.height = `${bbH}px`; }
     },
 
     select(handle) {

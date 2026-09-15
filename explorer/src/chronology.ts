@@ -7,10 +7,18 @@
 import type { Person, Family } from "./api";
 
 export type YearSource = "known" | "estimated" | "unknown";
+export type LifeState = "unborn" | "alive" | "dead" | "presumed" | "unknown";
+
+/** Beyond this, someone with no recorded death is presumed gone. */
+export const PRESUMED_LIFESPAN = 100;
 
 export interface Chronology {
   year: Map<string, number>;
   source: Map<string, YearSource>;
+  /** Recorded year of death, where there is one. */
+  death: Map<string, number>;
+  /** Where a person stood at a given year. */
+  stateAt(handle: string, year: number): LifeState;
   /** Buckets in ascending order, each holding the people placed in it. */
   buckets(step: number): { year: number; people: string[] }[];
 }
@@ -99,6 +107,19 @@ export function estimateYears(people: Person[], families: Family[]): Chronology 
   return {
     year,
     source,
+    death,
+    stateAt(handle, at) {
+      const born = year.get(handle);
+      if (born === undefined) return "unknown";
+      if (born > at) return "unborn";
+      const died = death.get(handle);
+      if (died !== undefined) return died < at ? "dead" : "alive";
+      // No recorded death. Past a plausible lifetime the person is surely gone,
+      // but that is inference, not record: only 43 of 154 people here have a
+      // death year, so more than half of "gone" would otherwise be a guess
+      // wearing the same colour as a fact.
+      return at - born > PRESUMED_LIFESPAN ? "presumed" : "alive";
+    },
     buckets(step) {
       const map = new Map<number, string[]>();
       for (const [handle, y] of year) {
