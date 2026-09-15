@@ -77,6 +77,14 @@ attached = {d for (t, _), v in docs.items() if t in (P, E) for d in v}
 
 nochild = {r: v for r, v in q("select rec_id,vint from ValuesNum where f_id=84") if v}
 
+# EventTypes.gedname already holds the GEDCOM tag for most types; using it beats
+# emitting a generic EVEN with a made-up label. The four types Agelong leaves
+# without a tag are named here, since their names live in the .lng resources
+# rather than in the database.
+gedname = {i: (g or "").strip() for i, g in q("select id,gedname from EventTypes where db_id=-1")}
+UNTAGGED = {31: "Неофициальный брак", 33: "Служба в армии",
+            36: "Неофициальный развод", 37: "Венчание"}
+
 parts = collections.defaultdict(list)                # e_id -> [(role, p_id)]
 for e, p, r in q("select e_id,p_id,er_id from EventDetails"): parts[e].append((r, p))
 etype = dict(q("select id,et_id from Events"))
@@ -95,8 +103,9 @@ def objes(lvl, key, prefix=None):
         if dates.get((DOC, did)): t = f"{t} [{dates[(DOC, did)]}]".strip()
         if t: out(lvl + 1, "TITL", t)
 
-def event(lvl, tag, eid):
+def event(lvl, tag, eid, subtype=None):
     out(lvl, tag)
+    if subtype: out(lvl + 1, "TYPE", subtype)
     s = strs.get((E, eid), {})
     if dates.get((E, eid)): out(lvl + 1, "DATE", dates[(E, eid)])
     for f, t in ((E_PLACE, "PLAC"), (E_FROM, "NOTE")):
@@ -148,8 +157,12 @@ def emit():
             # BIRT/ADOP (they go to FAMC/FAMS)
             if eid in (b, d) or etype[eid] in MARR_LIKE: continue
             if etype[eid] in (BIRT, ADOP) and role in FATHER | MOTHER | CHILD: continue
-            event(1, "EVEN", eid)
-            out(2, "TYPE", strs.get((E, eid), {}).get(E_TITLE, f"event {etype[eid]}"))
+            tag = gedname.get(etype[eid])
+            if tag:
+                event(1, tag, eid)
+            else:
+                label = strs.get((E, eid), {}).get(E_TITLE) or UNTAGGED.get(etype[eid])
+                event(1, "EVEN", eid, label or "Событие")
         for plid in links.get((P, pid, RESI_PL), []):
             out(1, "RESI"); out(2, "PLAC", place(plid))
         if s.get(OCCU): out(1, "OCCU", s[OCCU])
