@@ -34,6 +34,9 @@
   }
 }
 * { box-sizing: border-box; }
+/* An explicit `display` beats the hidden attribute, which silently leaves
+   elements on screen after they are hidden in code. */
+[hidden] { display: none !important; }
 body {
   margin: 0; height: 100dvh; display: flex; flex-direction: column;
   font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -46,7 +49,6 @@ header {
   border-bottom: 1px solid var(--line); box-shadow: var(--shadow); z-index: 2;
 }
 header form { display: contents; }
-header form[hidden] { display: none; }
 header .spacer { flex: 1; }
 input, select, button {
   font: inherit; color: inherit; background: var(--bg);
@@ -56,9 +58,12 @@ button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
 #status { color: var(--muted); }
 #hint { color: var(--muted); font-size: 12px; }
-#nowbox { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-#nowbox output { font-variant-numeric: tabular-nums; color: var(--ink); min-width: 4ch; }
-#nowbox input[type=range] { width: 130px; padding: 0; }
+/* Figure-space padding keeps every count the same width, so changing numbers
+   cannot push the rest of the header around. */
+#life {
+  color: var(--muted); font-size: 12px; white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
 @media (max-width: 1100px) { #hint { display: none; } }
 
 #metrics {
@@ -148,7 +153,25 @@ main { flex: 1; display: flex; min-height: 0; }
 }
 .zone:hover { border-color: var(--accent); opacity: 1; }
 
-.axis { position: absolute; pointer-events: none; z-index: 1; }
+.axis { position: absolute; z-index: 1; }
+.axis.left { cursor: ns-resize; }
+.axis.top { cursor: ew-resize; }
+.axis:hover::before { opacity: .95; }
+
+/* The draggable reading year, riding the axis it is measured against. */
+.now-handle {
+  position: absolute; display: flex; align-items: center; gap: 2px;
+  background: var(--accent); color: #fff; border-radius: 999px;
+  padding: 2px 3px 2px 7px; font: 600 11px/1.4 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; white-space: nowrap; cursor: grab;
+}
+.axis.left .now-handle { left: 4px; transform: translateY(-50%); }
+.axis.top .now-handle { top: 3px; transform: translateX(-50%); }
+.now-handle button {
+  all: unset; cursor: pointer; padding: 0 4px; border-radius: 999px;
+  opacity: .75; line-height: 1;
+}
+.now-handle button:hover { opacity: 1; background: #ffffff35; }
 .axis.left { left: 0; top: 0; bottom: 0; width: 52px; }
 .axis.top { left: 0; right: 0; top: 0; height: 22px; }
 .axis::before {

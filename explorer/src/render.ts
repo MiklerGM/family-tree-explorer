@@ -46,6 +46,8 @@ function edgePath(points: [number, number][], flipY: number): string {
 export interface SceneOptions {
   rankdir: "TB" | "LR";
   chrono?: Chronology;
+  /** Fired when the reading year is dragged on the axis, or cleared. */
+  onTimeChange?: (year: number | null) => void;
 }
 
 export function renderScene(
@@ -188,6 +190,17 @@ export function renderScene(
 
   const axis = document.createElement("div");
   axis.className = `axis ${opts.rankdir === "TB" ? "left" : "top"}`;
+  // The axis is the control for the reading year: the scale is already drawn
+  // here, so a separate slider would be a second copy of the same thing.
+  const handle = document.createElement("div");
+  handle.className = "now-handle";
+  handle.hidden = true;
+  const handleYear = document.createElement("b");
+  const handleOff = document.createElement("button");
+  handleOff.type = "button";
+  handleOff.textContent = "×";
+  handleOff.title = "Clear the reading year";
+  handle.append(handleYear, handleOff);
   const tickEls = ticks.map((t) => {
     const el = document.createElement("span");
     el.className = "tick";
@@ -196,6 +209,7 @@ export function renderScene(
     return el;
   });
 
+  axis.appendChild(handle);
   world.appendChild(nowLine);
   container.replaceChildren(world);
   if (zones.length) container.appendChild(zoneLayer);
@@ -228,6 +242,41 @@ export function renderScene(
     }
   }
 
+  let nowYear: number | null = null;
+  let camera: ZoomTransform = zoomIdentity;
+
+  function placeHandle(t: ZoomTransform) {
+    camera = t;
+    if (nowYear === null) { handle.hidden = true; return; }
+    const at = positionOfYear(nowYear);
+    if (at === null) { handle.hidden = true; return; }
+    const vertical = opts.rankdir === "TB";
+    handle.hidden = false;
+    handle.style[vertical ? "top" : "left"] = `${at * t.k + (vertical ? t.y : t.x)}px`;
+  }
+
+  // Dragging anywhere on the axis moves the year; clicking sets it.
+  const yearFromPointer = (e: PointerEvent): number | null => {
+    const r = container.getBoundingClientRect();
+    const vertical = opts.rankdir === "TB";
+    const screen = vertical ? e.clientY - r.top : e.clientX - r.left;
+    const world = (screen - (vertical ? camera.y : camera.x)) / camera.k;
+    return yearAtPosition(world);
+  };
+  axis.addEventListener("pointerdown", (e) => {
+    if ((e.target as HTMLElement).tagName === "BUTTON") return;
+    axis.setPointerCapture(e.pointerId);
+    const y = yearFromPointer(e);
+    if (y !== null) opts.onTimeChange?.(y);
+  });
+  axis.addEventListener("pointermove", (e) => {
+    if (!axis.hasPointerCapture(e.pointerId)) return;
+    const y = yearFromPointer(e);
+    if (y !== null) opts.onTimeChange?.(y);
+  });
+  axis.addEventListener("pointerup", (e) => axis.releasePointerCapture(e.pointerId));
+  handleOff.addEventListener("click", () => opts.onTimeChange?.(null));
+
   const MIN_GAP = 16;
   function placeTicks(t: ZoomTransform) {
     const vertical = opts.rankdir === "TB";
@@ -255,6 +304,7 @@ export function renderScene(
       world.classList.toggle("mid", e.transform.k >= FAR && e.transform.k < MID);
       placeTicks(e.transform);
       placeZones(e.transform);
+      placeHandle(e.transform);
     });
   const sel = select(container);
   sel.call(behavior as never);
@@ -286,12 +336,27 @@ export function renderScene(
 
   const apply = (t: ZoomTransform) => sel.transition().duration(350).call(behavior.transform as never, t);
 
+  const sortedTicks = ticks.map((t) => ({ year: Number(t.year), at: t.at }))
+    .sort((a, b) => a.year - b.year);
+
+  /** World position -> year, for turning a click on the axis into a year. */
+  function yearAtPosition(at: number): number | null {
+    const pts = sortedTicks;
+    if (pts.length < 2) return null;
+    let lo = pts[0], hi = pts[1];
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i].at >= at) { lo = pts[i - 1]; hi = pts[i]; break; }
+      if (i === pts.length - 1) { lo = pts[i - 1]; hi = pts[i]; }
+    }
+    if (hi.at === lo.at) return lo.year;
+    return Math.round(lo.year + ((at - lo.at) / (hi.at - lo.at)) * (hi.year - lo.year));
+  }
+
   /** Interpolates between the laid-out year bands; outside them, extrapolates
    *  from the nearest pair so the marker still moves at the ends. */
   function positionOfYear(y: number): number | null {
     if (ticks.length < 2) return null;
-    const pts = ticks.map((t) => ({ year: Number(t.year), at: t.at }))
-      .sort((a, b) => a.year - b.year);
+    const pts = sortedTicks;
     let lo = pts[0], hi = pts[pts.length - 1];
     for (let i = 1; i < pts.length; i++) {
       if (pts[i].year >= y) { lo = pts[i - 1]; hi = pts[i]; break; }
@@ -396,6 +461,9 @@ export function renderScene(
         if (year !== null) el.classList.add(state(handle));
       }
       world.classList.toggle("timed", year !== null);
+      nowYear = year;
+      handleYear.textContent = year === null ? "" : String(year);
+      placeHandle(camera);
       if (year === null) { nowLine.hidden = true; return; }
       const at = positionOfYear(year);
       nowLine.hidden = at === null;

@@ -75,7 +75,7 @@ async function render() {
 
   t = performance.now();
   scene = renderScene(canvas, res.graph, people, showPerson,
-    { rankdir, chrono: timeline ? data.chrono : undefined });
+    { rankdir, chrono: timeline ? data.chrono : undefined, onTimeChange: applyTime });
   const drawMs = performance.now() - t;
 
   const [, , bbW, bbH] = res.graph.bb.split(",").map(Number);
@@ -88,8 +88,7 @@ async function render() {
   ].join("\n");
   statusEl.textContent = "";
 
-  resetTimeRange();
-  applyTime();
+  applyTime(nowYear);
 
   const list = $("people") as HTMLDataListElement;
   list.replaceChildren(...people.map((p) => {
@@ -249,42 +248,25 @@ $("synthetic").addEventListener("click", async () => {
   await render();
 });
 
-// A movable "now". Everyone stays on the canvas; only the marking changes.
-const nowOn = $("nowon") as HTMLInputElement;
-const nowSlider = $("now") as HTMLInputElement;
+// The reading year is dragged on the year axis itself — the scale is already
+// drawn there, and a slider would be a second copy of it.
+let nowYear: number | null = null;
+const lifeEl = $("life");
 
-function applyTime() {
+function applyTime(year: number | null) {
+  nowYear = year;
   if (!scene || !data) return;
-  const on = nowOn.checked;
-  nowSlider.disabled = !on;
-  const year = Number(nowSlider.value);
-  $("nowyear").textContent = on ? String(year) : "—";
   const chrono = data.chrono;
-  scene.setTime(on ? year : null, (h) => chrono.stateAt(h, year));
-  if (!on) { statusEl.textContent = ""; return; }
+  scene.setTime(year, (h) => chrono.stateAt(h, year ?? 0));
+  lifeEl.hidden = year === null;
+  if (year === null) return;
   const count: Record<string, number> = { alive: 0, dead: 0, presumed: 0, unborn: 0, unknown: 0 };
-  for (const p of data.people) {
-    const s: LifeState = chrono.stateAt(p.handle, year);
-    count[s]++;
-  }
-  statusEl.textContent = `${count.alive} alive · ${count.dead} dead · ` +
-    `${count.presumed} presumed · ${count.unborn} unborn`;
+  for (const p of data.people) count[chrono.stateAt(p.handle, year) as LifeState]++;
+  // Fixed slots, so the numbers changing cannot shift the rest of the header.
+  const slot = (n: number) => String(n).padStart(3, "\u2007");
+  lifeEl.textContent = `${slot(count.alive)} alive ${slot(count.dead)} dead ` +
+    `${slot(count.presumed)} presumed ${slot(count.unborn)} unborn`;
 }
-
-function resetTimeRange() {
-  if (!data) return;
-  const years = [...data.chrono.year.values()];
-  if (!years.length) return;
-  const min = Math.min(...years), max = Math.max(Math.max(...years), new Date().getFullYear());
-  nowSlider.min = String(min);
-  nowSlider.max = String(max);
-  if (!nowSlider.value || Number(nowSlider.value) < min || Number(nowSlider.value) > max) {
-    nowSlider.value = String(max);
-  }
-}
-
-nowOn.addEventListener("change", applyTime);
-nowSlider.addEventListener("input", applyTime);
 
 $("rankdir").addEventListener("change", render);
 $("step").addEventListener("change", render);

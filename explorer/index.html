@@ -30,18 +30,14 @@
           <option value="0">off (generations)</option>
         </select>
       </label>
-      <label id="nowbox">
-        <input id="nowon" type="checkbox" />
-        as of <output id="nowyear">—</output>
-        <input id="now" type="range" disabled />
-      </label>
       <button id="zoomout" title="Zoom out">−</button>
       <button id="zoomin" title="Zoom in">+</button>
       <button id="fit">Fit all</button>
       <button id="issues" title="Data problems">Issues</button>
       <button id="synthetic" title="Scale check">Synthetic 1000</button>
-      <span id="hint">drag or scroll to pan · ctrl+scroll to zoom</span>
+      <span id="hint">drag or scroll to pan · ctrl+scroll to zoom · click the year axis for a date</span>
       <span id="status"></span>
+      <span id="life" hidden></span>
     </header>
     <pre id="metrics"></pre>
     <main>
