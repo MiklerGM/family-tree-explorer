@@ -7,12 +7,15 @@ cd "$(dirname "$0")"
 
 [ -f .env ] || { echo "no .env — copy .env.example and adjust"; exit 1; }
 set -a; . ./.env; set +a
+[ -n "${SECRET_KEY:-}" ] || { echo "set SECRET_KEY in .env (openssl rand -base64 32)"; exit 1; }
 PORT="${PORT:-8080}"
 GED_FILE="${GED_FILE:-data/tree.ged}"
 URL="http://localhost:$PORT"
 CRED=data/credentials.txt
 
 [ -f "$GED_FILE" ] || { echo "GEDCOM not found: $GED_FILE"; exit 1; }
+# --reset recreates the accounts as well, so anyone signed in has to sign in
+# again. The token signing key is pinned in .env and survives.
 [ "${1:-}" = "--reset" ] && docker compose down -v
 
 # grampsweb and celery both create the tree on startup, which yields two trees
@@ -21,8 +24,10 @@ docker compose up -d grampsweb_redis grampsweb
 until [ "$(curl -s -o /dev/null -w %{http_code} "$URL/")" = "200" ]; do sleep 3; done
 docker compose up -d
 
+# The CLI builds the app itself and needs the signing key; it comes from .env,
+# the same value the running container uses.
 api() {
-  docker compose exec -T -e GRAMPSWEB_SECRET_KEY="$(docker compose exec -T grampsweb cat /app/secret/secret)" \
+  docker compose exec -T -e GRAMPSWEB_SECRET_KEY="$SECRET_KEY" \
     grampsweb python3 -m gramps_webapi "$@"
 }
 TREE=$(api tree list 2>/dev/null | tail -1 | awk '{print $1}')

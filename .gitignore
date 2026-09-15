@@ -21,7 +21,11 @@ credentials.txt
 # third-party proprietary content, not ours to redistribute.
 *.lng
 
-# Node / Vite build output (Explorer is not implemented yet).
+# Scratch scripts written while checking something in the browser.
+/explorer/t.mjs
+/explorer/d*.mjs
+
+# Node / Vite build output.
 node_modules/
 dist/
 .vite/

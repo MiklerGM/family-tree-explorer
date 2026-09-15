@@ -358,7 +358,10 @@ if (hasStoredSession()) {
     try {
       const t = performance.now();
       if (await resume()) await loadTree(t);
-      else statusEl.textContent = "session expired, sign in again";
+      else {
+        statusEl.textContent = "session expired, sign in again";
+        ($("pass") as HTMLInputElement).focus();
+      }
     } catch (err) {
       statusEl.textContent = String(err);
     }

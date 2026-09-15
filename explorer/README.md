@@ -19,10 +19,15 @@ GRAMPS_PASSWORD=... npm run measure            # browser timings, see below
 ```
 
 Sign in with the owner account from `../data/credentials.txt`. The session then
-survives reloads: the refresh token is kept in `localStorage` and the access
-token, which this server issues for 15 minutes, is renewed before it expires and
-once more on a 401. The password itself is never stored, and neither token
-reaches the bundle or the page URL. "Sign out" clears the stored session.
+survives reloads and container restarts: the refresh token is kept in
+`localStorage`, the access token — which this server issues for 15 minutes — is
+renewed before it expires and once more on a 401, and the signing key is pinned
+in `.env` rather than generated into a volume. The password itself is never
+stored, and neither token reaches the bundle or the page URL. "Sign out" clears
+the stored session.
+
+`../setup.sh --reset` recreates the accounts, so it does require signing in
+again; a plain restart does not.
 
 ## Established requirements
 
