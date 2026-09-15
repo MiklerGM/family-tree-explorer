@@ -12,6 +12,7 @@ export function syntheticTree(peopleCount: number): { people: Person[]; families
     parent_family_list: [],
     media_list: [],
     event_ref_list: [],
+    person_ref_list: [],
     profile: {
       name_display: `Фамилия${i}, Имя Отчество${i % 97}`,
       sex: i % 2 ? "M" : "F",

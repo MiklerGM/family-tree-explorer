@@ -13,6 +13,7 @@ export interface Person {
   parent_family_list: string[];
   media_list: MediaRef[];
   event_ref_list: EventRef[];
+  person_ref_list: PersonRef[];
   alternate_names?: GrampsName[];
   profile?: {
     name_display?: string;
@@ -27,11 +28,14 @@ interface Dated { date?: string }
 
 export interface EventRef { ref: string }
 
+export interface PersonRef { ref: string; rel: string }
+
 export interface GrampsEvent {
   handle: string;
   type: string;
   description: string;
   place: string | null;
+  media_list: MediaRef[];
   date: { text?: string; sortval?: number; year?: number; dateval?: number[] };
 }
 
@@ -142,12 +146,12 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T[]> {
 export const fetchPeople = (signal?: AbortSignal) =>
   get<Person>(
     "/api/people/?keys=handle,gramps_id,family_list,parent_family_list,media_list," +
-      "event_ref_list,alternate_names,profile&profile=self",
+      "event_ref_list,person_ref_list,alternate_names,profile&profile=self",
     signal,
   );
 
 export const fetchEvents = (signal?: AbortSignal) =>
-  get<GrampsEvent>("/api/events/?keys=handle,type,description,place,date", signal);
+  get<GrampsEvent>("/api/events/?keys=handle,type,description,place,date,media_list", signal);
 
 export const fetchPlaces = (signal?: AbortSignal) =>
   get<GrampsPlace>("/api/places/?keys=handle,name", signal);

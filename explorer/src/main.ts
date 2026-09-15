@@ -211,9 +211,40 @@ function showPerson(handle: string | null) {
         detail.textContent = [what, where].filter(Boolean).join(" · ");
         li.appendChild(detail);
       }
+      // Photographs taken at the event rather than of the person.
+      if (e.media_list.length) {
+        const strip = document.createElement("div");
+        strip.className = "life-photos";
+        for (const m of e.media_list) {
+          const img = document.createElement("img");
+          img.loading = "lazy";
+          img.alt = "";
+          img.src = thumbUrl(m.ref, 160);
+          strip.appendChild(img);
+        }
+        li.appendChild(strip);
+      }
       ul.appendChild(li);
     }
     frag.append(hd, ul);
+  }
+
+  // People tied to this person by a role at a shared event: godparents and the
+  // like, which GEDCOM records as an association rather than as an event.
+  if (p.person_ref_list?.length) {
+    const hd = document.createElement("div");
+    hd.className = "sub";
+    hd.textContent = "Associated";
+    const ul = document.createElement("ul");
+    for (const ref of p.person_ref_list) {
+      const other = byHandle.get(ref.ref);
+      if (!other) continue;
+      const li = document.createElement("li");
+      li.textContent = `${displayName(other)} — ${ref.rel}`;
+      li.onclick = () => { showPerson(ref.ref); scene?.focus(ref.ref); };
+      ul.appendChild(li);
+    }
+    if (ul.childElementCount) frag.append(hd, ul);
   }
 
   // Relationship between two people: pick an anchor, then pick anyone else.
