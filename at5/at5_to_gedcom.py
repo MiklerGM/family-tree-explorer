@@ -85,6 +85,15 @@ gedname = {i: (g or "").strip() for i, g in q("select id,gedname from EventTypes
 UNTAGGED = {31: "Неофициальный брак", 33: "Служба в армии",
             36: "Неофициальный развод", 37: "Венчание"}
 
+# An Agelong event is shared between its participants, each in a role. GEDCOM
+# events belong to one person, so writing the event to everyone would claim that
+# all eight people at a christening were christened. Roles marked `ismain` own
+# the event; the rest become ASSO links carrying the role name. Role names live
+# in the .lng resources, so the ones that occur as non-main are named here.
+ismain = dict(q("select id,ismain from EventRoles where db_id=-1"))
+ROLE_NAME = {26: "Участник", 27: "Свидетель", 31: "Крёстный отец",
+             32: "Крёстная мать", 2: "Отец", 3: "Мать"}
+
 parts = collections.defaultdict(list)                # e_id -> [(role, p_id)]
 for e, p, r in q("select e_id,p_id,er_id from EventDetails"): parts[e].append((r, p))
 etype = dict(q("select id,et_id from Events"))
@@ -157,12 +166,23 @@ def emit():
             # BIRT/ADOP (they go to FAMC/FAMS)
             if eid in (b, d) or etype[eid] in MARR_LIKE: continue
             if etype[eid] in (BIRT, ADOP) and role in FATHER | MOTHER | CHILD: continue
+            # Only a main participant owns the event. When no role on the event
+            # is main — a family emigrating together, say — everyone owns it.
+            mains = [r for r, _ in parts[eid] if ismain.get(r)]
+            if mains and not ismain.get(role): continue
             tag = gedname.get(etype[eid])
             if tag:
                 event(1, tag, eid)
             else:
                 label = strs.get((E, eid), {}).get(E_TITLE) or UNTAGGED.get(etype[eid])
                 event(1, "EVEN", eid, label or "Событие")
+            # Only worth linking when the event has an owner: if nobody's role is
+            # main then everyone already carries the event, and cross-links would
+            # just repeat that.
+            for r2, p2 in (parts[eid] if mains else []):
+                if p2 == pid or ismain.get(r2): continue
+                out(1, "ASSO", f"@I{p2}@")
+                out(2, "RELA", ROLE_NAME.get(r2, "Участник"))
         for plid in links.get((P, pid, RESI_PL), []):
             out(1, "RESI"); out(2, "PLAC", place(plid))
         if s.get(OCCU): out(1, "OCCU", s[OCCU])
