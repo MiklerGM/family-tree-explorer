@@ -1,6 +1,6 @@
 // Wires the pieces together: load, lay out in a Worker, render, search, select.
-import { login, logout, resume, hasStoredSession, fetchPeople, fetchFamilies, thumbUrl,
-  type Person, type Family } from "./api";
+import { login, logout, resume, hasStoredSession, fetchPeople, fetchFamilies, fetchEvents,
+  fetchPlaces, thumbUrl, type Person, type Family, type GrampsEvent } from "./api";
 import { buildDot, displayName, years } from "./graph";
 import { estimateYears, type Chronology, type LifeState } from "./chronology";
 import { indexRelations as buildKinIndex, findKin, selfTestKin, type RelationIndex } from "./relations";
@@ -35,9 +35,44 @@ let scene: Scene | null = null;
 let byHandle = new Map<string, Person>();
 let relations = new Map<string, { parents: string[]; children: string[]; partners: string[] }>();
 let kinIndex: RelationIndex | null = null;
+/** Events touching each person, their own and those of families they are in. */
+let lifeOf = new Map<string, GrampsEvent[]>();
+let placeName = new Map<string, string>();
 let issues: Issue[] = [];
 /** When set, the next person picked is measured against this one. */
 let kinAnchor: string | null = null;
+
+// A person's life is their own events plus those of the families they belong
+// to, since a marriage is recorded on the family rather than on either spouse.
+/** Gramps keeps the GEDCOM wording ("29 SEP 1954"); the rest of the panel shows
+ *  dates the way the profile does, so events are rendered to match. */
+function eventDate(e: GrampsEvent): string {
+  const [day, month, year] = e.date?.dateval ?? [];
+  if (!year) return e.date?.text?.trim() ?? "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (!month) return String(year);
+  return day ? `${year}-${pad(month)}-${pad(day)}` : `${year}-${pad(month)}`;
+}
+
+function indexLife(people: Person[], families: Family[], events: GrampsEvent[]) {
+  const byHandleEvent = new Map(events.map((e) => [e.handle, e]));
+  lifeOf = new Map(people.map((p) => [p.handle, [] as GrampsEvent[]]));
+  const add = (who: string, ref: string) => {
+    const e = byHandleEvent.get(ref);
+    const list = lifeOf.get(who);
+    if (e && list && !list.includes(e)) list.push(e);
+  };
+  for (const p of people) for (const r of p.event_ref_list) add(p.handle, r.ref);
+  for (const f of families) {
+    for (const who of [f.father_handle, f.mother_handle]) {
+      if (who) for (const r of f.event_ref_list) add(who, r.ref);
+    }
+  }
+  // Undated events sort last rather than pretending to be the earliest.
+  for (const list of lifeOf.values()) {
+    list.sort((a, b) => (a.date?.sortval || Infinity) - (b.date?.sortval || Infinity));
+  }
+}
 
 function indexRelations(people: Person[], families: Family[]) {
   kinIndex = buildKinIndex(people, families);
@@ -123,17 +158,12 @@ function showPerson(handle: string | null) {
   sub.textContent = years(p) || "dates unknown";
   frag.appendChild(sub);
 
+  // Birth and death are already in the heading and again in Life below, so the
+  // only thing left worth its own row is the identifier.
   const dl = document.createElement("dl");
-  for (const [k, v] of [
-    ["Born", p.profile?.birth?.date],
-    ["Died", p.profile?.death?.date],
-    ["ID", p.gramps_id],
-  ] as const) {
-    if (!v) continue;
-    const dt = document.createElement("dt"); dt.textContent = k;
-    const dd = document.createElement("dd"); dd.textContent = v;
-    dl.append(dt, dd);
-  }
+  const dt = document.createElement("dt"); dt.textContent = "ID";
+  const dd = document.createElement("dd"); dd.textContent = p.gramps_id;
+  dl.append(dt, dd);
   frag.appendChild(dl);
 
   for (const [title, handles] of [
@@ -148,6 +178,39 @@ function showPerson(handle: string | null) {
       const li = document.createElement("li");
       li.textContent = displayName(byHandle.get(h2)!);
       li.onclick = () => { showPerson(h2); scene?.focus(h2); };
+      ul.appendChild(li);
+    }
+    frag.append(hd, ul);
+  }
+
+  const life = lifeOf.get(handle) ?? [];
+  if (life.length) {
+    const hd = document.createElement("div");
+    hd.className = "sub";
+    hd.textContent = "Life";
+    const ul = document.createElement("ul");
+    ul.className = "life";
+    for (const e of life) {
+      const li = document.createElement("li");
+      const head = document.createElement("span");
+      head.className = "life-type";
+      head.textContent = e.type;
+      li.appendChild(head);
+      const when = eventDate(e);
+      if (when) {
+        const d = document.createElement("span");
+        d.className = "life-date";
+        d.textContent = when;
+        li.appendChild(d);
+      }
+      const where = e.place ? placeName.get(e.place) : "";
+      const what = e.description?.trim();
+      if (where || what) {
+        const detail = document.createElement("div");
+        detail.className = "life-detail";
+        detail.textContent = [what, where].filter(Boolean).join(" · ");
+        li.appendChild(detail);
+      }
       ul.appendChild(li);
     }
     frag.append(hd, ul);
@@ -197,7 +260,10 @@ function showPerson(handle: string | null) {
 }
 
 async function loadTree(t: number) {
-  const [people, families] = await Promise.all([fetchPeople(), fetchFamilies()]);
+  const [people, families, events, places] = await Promise.all(
+    [fetchPeople(), fetchFamilies(), fetchEvents(), fetchPlaces()]);
+  placeName = new Map(places.map((p) => [p.handle, p.name?.value ?? ""]));
+  indexLife(people, families, events);
   indexRelations(people, families);
   data = {
     people, families, source: "Gramps Web API",

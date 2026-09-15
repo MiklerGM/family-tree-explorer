@@ -11,6 +11,7 @@ export function syntheticTree(peopleCount: number): { people: Person[]; families
     family_list: [],
     parent_family_list: [],
     media_list: [],
+    event_ref_list: [],
     profile: {
       name_display: `Фамилия${i}, Имя Отчество${i % 97}`,
       sex: i % 2 ? "M" : "F",
@@ -39,6 +40,7 @@ export function syntheticTree(peopleCount: number): { people: Person[]; families
           frel: n === 2 ? "Adopted" : "Birth",
           mrel: n === 2 ? "Adopted" : "Birth",
         })),
+        event_ref_list: [],
         type: "Married",
       });
       fi++;
@@ -50,6 +52,7 @@ export function syntheticTree(peopleCount: number): { people: Person[]; families
           father_handle: `p${base + k}`,
           mother_handle: null,
           child_ref_list: [{ ref: `p${next + k + 3}`, frel: "Birth", mrel: "Unknown" }],
+          event_ref_list: [],
           type: "Unmarried",
         });
         fi++;

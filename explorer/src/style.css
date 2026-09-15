@@ -288,6 +288,13 @@ main { flex: 1; display: flex; min-height: 0; }
 #panel li { cursor: pointer; }
 #panel li:hover { color: var(--accent); text-decoration: underline; }
 #panel a { color: var(--accent); }
+#panel ul.life { list-style: none; padding: 0; margin: 4px 0 12px; }
+#panel ul.life li {
+  padding: 4px 0 4px 10px; border-left: 2px solid var(--line); cursor: default;
+}
+#panel .life-type { font-weight: 600; }
+#panel .life-date { color: var(--muted); margin-left: 6px; font-variant-numeric: tabular-nums; }
+#panel .life-detail { color: var(--muted); }
 #panel .kin { margin: 10px 0; padding: 10px; background: var(--bg); border-radius: 8px; }
 #panel .kin div { margin-bottom: 6px; }
 #panel .kin-label { font-size: 15px; font-weight: 600; }

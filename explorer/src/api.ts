@@ -12,6 +12,7 @@ export interface Person {
   family_list: string[];
   parent_family_list: string[];
   media_list: MediaRef[];
+  event_ref_list: EventRef[];
   alternate_names?: GrampsName[];
   profile?: {
     name_display?: string;
@@ -24,6 +25,21 @@ export interface Person {
 }
 interface Dated { date?: string }
 
+export interface EventRef { ref: string }
+
+export interface GrampsEvent {
+  handle: string;
+  type: string;
+  description: string;
+  place: string | null;
+  date: { text?: string; sortval?: number; year?: number; dateval?: number[] };
+}
+
+export interface GrampsPlace {
+  handle: string;
+  name: { value: string };
+}
+
 export interface ChildRef { ref: string; frel: string; mrel: string }
 export interface Family {
   handle: string;
@@ -31,6 +47,7 @@ export interface Family {
   father_handle: string | null;
   mother_handle: string | null;
   child_ref_list: ChildRef[];
+  event_ref_list: EventRef[];
   type: string;
 }
 
@@ -125,9 +142,15 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T[]> {
 export const fetchPeople = (signal?: AbortSignal) =>
   get<Person>(
     "/api/people/?keys=handle,gramps_id,family_list,parent_family_list,media_list," +
-      "alternate_names,profile&profile=self",
+      "event_ref_list,alternate_names,profile&profile=self",
     signal,
   );
+
+export const fetchEvents = (signal?: AbortSignal) =>
+  get<GrampsEvent>("/api/events/?keys=handle,type,description,place,date", signal);
+
+export const fetchPlaces = (signal?: AbortSignal) =>
+  get<GrampsPlace>("/api/places/?keys=handle,name", signal);
 
 // Thumbnails are loaded by <img>, which cannot send an Authorization header, so
 // the token goes in the query string. It stays in memory and in the request URL;
@@ -138,6 +161,7 @@ export function thumbUrl(mediaHandle: string, size: number): string {
 
 export const fetchFamilies = (signal?: AbortSignal) =>
   get<Family>(
-    "/api/families/?keys=handle,gramps_id,father_handle,mother_handle,child_ref_list,type",
+    "/api/families/?keys=handle,gramps_id,father_handle,mother_handle,child_ref_list," +
+      "event_ref_list,type",
     signal,
   );
