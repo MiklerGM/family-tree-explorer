@@ -13,6 +13,7 @@ const grampsLink = (kind: "person" | "event", id: string) =>
 import { indexRelations as buildKinIndex, findKin, selfTestKin, type RelationIndex } from "./relations";
 import { findIssues, type Issue } from "./issues";
 import { renderScene, type Scene } from "./render";
+import type { ZoomTransform } from "d3-zoom";
 import { syntheticTree } from "./synthetic";
 import type { LayoutRequest, LayoutResponse } from "./layout.worker";
 
@@ -117,8 +118,11 @@ async function render() {
   if (res.error || !res.graph) { statusEl.textContent = `layout failed: ${res.error}`; return; }
 
   t = performance.now();
-  scene = renderScene(canvas, res.graph, people, showPerson,
-    { rankdir, chrono: timeline ? data.chrono : undefined, onTimeChange: applyTime });
+  scene = renderScene(canvas, res.graph, people, showPerson, {
+    rankdir, chrono: timeline ? data.chrono : undefined, onTimeChange: applyTime,
+    initialCamera: keepCamera,
+  });
+  keepCamera = undefined;
   const drawMs = performance.now() - t;
 
   const [, , bbW, bbH] = res.graph.bb.split(",").map(Number);
@@ -132,6 +136,7 @@ async function render() {
   statusEl.textContent = "";
 
   applyTime(nowYear);
+  selectFromHash(false);
 
   const list = $("people") as HTMLDataListElement;
   list.replaceChildren(...people.map((p) => {
@@ -140,6 +145,28 @@ async function render() {
     return o;
   }));
 }
+
+// Explorer's own address for a person, so a view can be sent to somebody.
+// A hash keeps it working from any static host without server rewrites.
+let applyingHash = false;
+
+function hashFor(handle: string | null): string {
+  const p = handle ? byHandle.get(handle) : null;
+  return p ? `#/person/${encodeURIComponent(p.gramps_id)}` : "";
+}
+
+function selectFromHash(focus: boolean) {
+  const id = decodeURIComponent((/^#\/person\/(.+)$/.exec(location.hash) ?? [])[1] ?? "");
+  if (!id || !data) return;
+  const hit = data.people.find((p) => p.gramps_id === id);
+  if (!hit) { statusEl.textContent = `no person ${id}`; return; }
+  applyingHash = true;
+  showPerson(hit.handle);
+  applyingHash = false;
+  if (focus) scene?.focus(hit.handle);
+}
+
+window.addEventListener("hashchange", () => selectFromHash(true));
 
 // A thumbnail is enough to recognise a photograph but not to look at one.
 const viewer = $<HTMLDialogElement>("viewer");
@@ -158,6 +185,10 @@ viewer.addEventListener("click", (e) => { if (e.target === viewer) viewer.close(
 
 function showPerson(handle: string | null) {
   panel.dataset.view = "";
+  if (!applyingHash) {
+    const next = hashFor(handle);
+    if (next !== location.hash) history.replaceState(null, "", next || location.pathname);
+  }
   if (!(kinAnchor && handle && kinAnchor !== handle)) scene?.select(handle);
   if (!handle) { panel.replaceChildren(); return; }
   const p = byHandle.get(handle);
@@ -350,6 +381,23 @@ $("login").addEventListener("submit", async (e) => {
 
 $("logout").addEventListener("click", () => { logout(); location.reload(); });
 
+// Reload the tree in place. The camera and the selected person are kept, so
+// checking an edit made in Gramps Web does not cost you your place.
+$("refresh").addEventListener("click", async () => {
+  if (!data) return;
+  const selected = panel.dataset.view === "issues" ? null : location.hash;
+  keepCamera = scene?.camera();
+  statusEl.textContent = "refreshing…";
+  try {
+    await loadTree(performance.now());
+    if (selected) { location.hash = selected; selectFromHash(false); }
+    statusEl.textContent = "";
+  } catch (err) {
+    keepCamera = undefined;
+    statusEl.textContent = String(err);
+  }
+});
+
 // A stored session skips the password entirely; a rejected one falls back to
 // the form rather than leaving the page looking broken.
 if (hasStoredSession()) {
@@ -382,6 +430,8 @@ $("synthetic").addEventListener("click", async () => {
 // The reading year is dragged on the year axis itself — the scale is already
 // drawn there, and a slider would be a second copy of it.
 let nowYear: number | null = null;
+/** Set just before a re-render that should not move the view. */
+let keepCamera: ZoomTransform | undefined;
 const lifeEl = $("life");
 
 function applyTime(year: number | null) {

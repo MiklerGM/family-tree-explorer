@@ -29,6 +29,8 @@ export interface Scene {
   highlightPath(handles: string[]): void;
   /** Marks everyone as of a given year, or clears the marking when null. */
   setTime(year: number | null, state: (handle: string) => LifeState): void;
+  /** The current camera, so a reload can put it back where it was. */
+  camera(): ZoomTransform;
   readonly nodeCount: number;
 }
 
@@ -48,6 +50,8 @@ export interface SceneOptions {
   chrono?: Chronology;
   /** Fired when the reading year is dragged on the axis, or cleared. */
   onTimeChange?: (year: number | null) => void;
+  /** Restores a previous camera instead of fitting; used when refreshing data. */
+  initialCamera?: ZoomTransform;
 }
 
 export function renderScene(
@@ -429,6 +433,7 @@ export function renderScene(
   const scene: Scene = {
     nodeCount: (graph.objects ?? []).length,
     fit: () => apply(fitTransform()),
+    camera: () => current,
     zoomBy: (factor) => sel.transition().duration(200).call(behavior.scaleBy as never, factor),
     focus(handle) {
       const c = centre.get(handle);
@@ -579,8 +584,13 @@ export function renderScene(
   // Fit immediately, then again on the next frame: the caller writes the metrics
   // line after this returns, which changes the container height. Recomputing once
   // the layout has settled avoids fitting against a stale viewport.
-  sel.call(behavior.transform as never, fitTransform());
-  requestAnimationFrame(() => sel.call(behavior.transform as never, fitTransform()));
+  const start = opts.initialCamera ?? fitTransform();
+  sel.call(behavior.transform as never, start);
+  // Refit on the next frame only when fitting: a restored camera is exact and
+  // must not be overwritten by a fit computed against a stale viewport.
+  if (!opts.initialCamera) {
+    requestAnimationFrame(() => sel.call(behavior.transform as never, fitTransform()));
+  }
   return scene;
 }
 

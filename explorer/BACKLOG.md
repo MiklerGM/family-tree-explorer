@@ -46,10 +46,9 @@ At this stage, assess the chosen renderer's limitations. Compare an alternative 
       JSON geometry and the application draws the scene.
 - [x] Names reach the layout engine escaped, and reach the page through
       textContent rather than as markup, so there is nothing to sanitise.
-- [ ] Add data refresh: replace the graph as a whole after loading, preserving
-      the camera position and selected person where possible.
-- [ ] Define Explorer's own person URLs. Links out to Gramps Web exist for
-      people, events and media.
+- [x] Data refresh in place, keeping the camera and the selected person.
+- [x] Explorer's own person URLs (`#/person/<gramps_id>`), plus links out to
+      Gramps Web for people, events and media.
 
 Done when changes made in the standard Gramps Web interface appear after “Refresh,” without manually running a report. All people accessible to the current user are represented; missing or hidden data is not reconstructed from another user's snapshot.
 

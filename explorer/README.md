@@ -49,8 +49,8 @@ again; a plain restart does not.
 | Select a person | Highlight the node and its immediate connections; open a side panel |
 | Open a person card | Show the name, known dates, relatives, and accessible photos; use a separate panel on phones |
 | Return to the overview | A “Fit all” button, with no data reload |
-| Share a link | A URL for the selected person; recipients need their own access |
-| Refresh data | Explicitly load a fresh graph and preserve the selection if the person is still accessible |
+| Share a link | `#/person/<gramps_id>` in the address bar, updated as you select; recipients need their own access |
+| Refresh data | "Refresh" reloads from the API in place, keeping the camera and the selected person |
 | Open in Gramps Web | Navigate to the standard person page for details and editing |
 
 Possible improvements after the first prototype: a minimap, layout direction controls, highlighting the path between two people, and exporting the current graph as SVG. Zooming out can reduce card detail while preserving nodes and connections.
