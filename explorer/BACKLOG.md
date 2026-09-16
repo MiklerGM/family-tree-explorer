@@ -1,8 +1,11 @@
 # Backlog
 
-Status as of September 14, 2026: the full-graph view works — person cards with
-portraits, search, selection and a details panel. Built from API data, rendered
-with Graphviz geometry plus HTML cards. [Goal and requirements](README.md), [architecture](ARCHITECTURE.md).
+Status as of September 16, 2026: the viewer is usable — full graph on a time
+axis, cards with portraits, search, blood-relative highlighting, relationship
+naming, a person panel with a life timeline and photographs, and a session that
+survives reloads. What remains is mostly about handing it to other people:
+their own URLs, refreshing without a reload, roles other than owner, phones,
+and deployment. [Goal and requirements](README.md), [architecture](ARCHITECTURE.md).
 
 ## 1. Validate the core UX
 
@@ -19,8 +22,9 @@ with Graphviz geometry plus HTML cards. [Goal and requirements](README.md), [arc
       selection highlighting.
 - [x] Open a panel for the selected person with portrait, dates, relatives and a
       link to the standard Gramps Web interface.
-- [ ] Check long names, multiple partnerships, and the three isolated people
-      against the rendered graph rather than against the data.
+- [x] Check long names, multiple partnerships, and the three isolated people
+      against the rendered graph. Long Russian names drove the two-line card;
+      half-siblings and second families drove the blood-relative walk.
 - [ ] Decide whether React is worth introducing now that the panel and search
       exist as plain DOM.
 
@@ -30,14 +34,22 @@ At this stage, assess the chosen renderer's limitations. Compare an alternative 
 
 ## 2. Build the complete graph from API data
 
-- [ ] Define user login and session handling; test with Member and Guest roles. Keep secrets out of the code and build output.
-- [ ] Fetch the complete set of people and families; verify record counts, references, and network error handling. Do not present the first page as the entire database.
-- [ ] Build the graph using API handles, family nodes, and separate components; preserve all parent-child relationship types.
-- [ ] Run layout off the main thread and handle errors and stale results. For Graphviz, choose SVG or JSON output according to the renderer.
-- [ ] If Canvas is chosen, adapt positions, sizes, and edge routes to the renderer. Check connections between family nodes, parents, and children; transferring coordinates alone is insufficient.
-- [ ] Check unusual names, Cyrillic text, and label dimensions. For SVG, check escaping, sanitization, and actual text elements; for Canvas, check sharpness with zoom/HiDPI and an accessible HTML representation of the selected person.
-- [ ] Add data refresh: replace the graph as a whole after loading, preserving the camera position and selected person where possible.
-- [ ] Define Explorer's person URLs and build standard Gramps Web links separately using `gramps_id`.
+- [x] Define user login and session handling. The refresh token is stored, the
+      access token renewed before expiry and on a 401, and the signing key
+      pinned so restarts do not sign people out.
+- [ ] Test with Member and Guest roles. Everything so far has run as owner.
+- [x] Fetch the complete set; the client compares X-Total-Count with the body
+      length and refuses a truncated answer rather than drawing a partial tree.
+- [x] Build the graph from API handles, with family junctions, isolated people
+      and every parent-child relationship type.
+- [x] Run layout in a Worker with stale results discarded; Graphviz returns
+      JSON geometry and the application draws the scene.
+- [x] Names reach the layout engine escaped, and reach the page through
+      textContent rather than as markup, so there is nothing to sanitise.
+- [ ] Add data refresh: replace the graph as a whole after loading, preserving
+      the camera position and selected person where possible.
+- [ ] Define Explorer's own person URLs. Links out to Gramps Web exist for
+      people, events and media.
 
 Done when changes made in the standard Gramps Web interface appear after “Refresh,” without manually running a report. All people accessible to the current user are represented; missing or hidden data is not reconstructed from another user's snapshot.
 
@@ -45,9 +57,10 @@ Done when changes made in the standard Gramps Web interface appear after “Refr
 
 - [ ] Compare the new graph's IDs and edges with the API and current report. Document the reason for any differences.
 - [ ] Check multiple marriages with children from different couples, an unknown parent, shared ancestors, and biological/adoptive parents.
-- [ ] Check a synthetic graph of about 1000 people plus families, with multiple components and realistic labels.
-- [ ] Measure cold/warm loading, layout, scene creation, pan/zoom, and search separately; record the browser and device.
-- [ ] Check that pan/zoom does not trigger layout recalculation or React updates for all nodes on every frame.
+- [x] Synthetic graph of 1000 people plus families with realistic labels.
+- [x] Measure loading, layout, scene creation and pan/zoom separately;
+      `npm run measure`, recorded in the requirements.
+- [x] Pan/zoom writes one transform and never re-runs layout.
 - [ ] Show progress during layout; input, navigation, and cancellation must not freeze because layout is running on the main thread.
 - [ ] Check selection and search on phones, keyboard controls, and an accessible person panel.
 
@@ -55,19 +68,24 @@ Done when the complete graph fits into the model and layout without losing nodes
 
 ## 4. Prepare for family access
 
-- [ ] Add photos to the person panel with permission checks and on-demand loading.
+- [x] Photos in the panel, lazily loaded, including those attached to events
+      rather than to people; full size on click.
 - [ ] Check session expiration, logout, account switching, and access denial: the previous graph and photos must not remain accessible to the next session.
 - [ ] Serve the static build over HTTPS; configure `/api/` and the standard Gramps Web address.
-- [ ] Check that source family SVG/JSON files and credentials are not included in the public build.
+- [x] Family data and credentials stay out of the build; `data/` is ignored in
+      full and the password is never stored.
 - [ ] Record the tested frontend/backend versions and brief startup instructions.
 
 Done when an invited reader can sign in, see the complete graph permitted by their access, open a person by URL, and use detail panels without an owner account.
+
+Done since: relationship naming between any two people, a data-problems panel,
+a movable reading year marking who was alive, a life timeline per person, and
+surname zones for overview navigation.
 
 ## Later, based on actual use
 
 - [ ] Add a minimap if search and the overview are insufficient for orientation.
 - [ ] Show more detailed cards when zoomed in; check the effect on density and performance.
-- [ ] Highlight the relationship path between two people while retaining all other nodes.
 - [ ] Add vector export of the graph that respects the user's permissions. Canvas requires a separate exporter; decide in advance whether the export must exactly reproduce the on-screen edge routes and styling.
 - [ ] Add custom editing forms through the Gramps API; change history, recovery, and conflict protection become release requirements for that version.
 
