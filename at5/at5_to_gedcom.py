@@ -171,10 +171,18 @@ def emit():
             mains = [r for r, _ in parts[eid] if ismain.get(r)]
             if mains and not ismain.get(role): continue
             tag = gedname.get(etype[eid])
+            # A person is born and dies once. Any further event of that type is
+            # the type being reused for something else -- war decorations are
+            # recorded here as births -- so it is written as a generic event
+            # rather than a second BIRT the vital records would have to share.
+            if tag in ("BIRT", "DEAT"):
+                tag = None
             if tag:
                 event(1, tag, eid)
             else:
-                label = strs.get((E, eid), {}).get(E_TITLE) or UNTAGGED.get(etype[eid])
+                es = strs.get((E, eid), {})
+                label = (es.get(E_TITLE) or es.get(E_NOTE, "").split("\n")[0]
+                         or UNTAGGED.get(etype[eid]))
                 event(1, "EVEN", eid, label or "Событие")
             # Only worth linking when the event has an owner: if nobody's role is
             # main then everyone already carries the event, and cross-links would
