@@ -27,17 +27,40 @@ first login.
 
 `./setup.sh --reset` drops the volumes and imports from scratch.
 
+## Backups
+
+Once a tree has been edited in the web interface it exists only in the database
+volume, and `data/tree.ged` no longer describes it. `./backup.sh` writes an
+archive that does: the full database export together with the photographs that
+were uploaded rather than imported, which live nowhere else.
+
+```bash
+./backup.sh -l "why this one matters"
+./setup.sh --reset --from data/backup/tree-20260101-120000.tar.gz
+```
+
+The archive refuses to be written if the export cannot be read back, and it
+carries a manifest naming the date, the number of people and the label. Restore
+replaces the tree entirely; it was tested by restoring onto a separate stack and
+comparing object counts, photographs and sources against the original.
+
+Photographs that came from an Agelong archive are not copied into the backup —
+they are read-only in the directory `MEDIA_DIR` points at, which is their home.
+Back that directory up where it lives.
+
 ## Layout
 
 ```
 .
 ├── docker-compose.yml   Gramps Web, celery worker, valkey
-├── setup.sh             start, create the owner account, import the GEDCOM
+├── setup.sh             start, create the owner account, import a tree
+├── backup.sh            snapshot the database and the uploaded photographs
 ├── .env.example         configuration template
 ├── at5/                 Agelong Tree .at5 -> GEDCOM converter and format notes
 ├── explorer/            custom graph viewer: requirements, architecture, backlog
 └── data/                everything private — gitignored in full
     ├── tree.ged         GEDCOM to import
+    ├── backup/          snapshots from backup.sh
     ├── media/           media root bind-mounted to /app/media
     ├── credentials.txt  generated owner account
     └── graph.*          generated relationship graphs
