@@ -247,6 +247,21 @@ file twice will usually create two records pointing at one stored file.
 **Expect rate limiting.** Sixty consecutive writes will trip it. Back off and
 retry rather than discovering it halfway through a batch.
 
+**Access tokens expire mid-batch.** Fifteen minutes here, which a long run of
+writes outlives easily; the second half then fails with 401 while the first
+half has already landed. Refresh on expiry inside the client, and make the run
+resumable so a half-finished batch can simply be run again.
+
+**A PUT replaces the whole object.** Read the object back, change the fields
+you mean to change, send all of it. Anything absent from the body is cleared —
+this is how a photograph here lost its path and stopped displaying, while the
+file on disk was never touched.
+
+**Never reconstruct a derived field yourself.** That path was rebuilt from a
+checksum the client believed was missing. It was not missing: the field is
+there and legitimately empty, because an import computes no checksums while an
+upload does. An empty value is a fact about the record, not a gap to fill in.
+
 **The database may overrule what you write.** Derived fields get recomputed on
 save; a value that survives a round trip is the only kind you can rely on.
 Read back what you wrote before building anything on it.
@@ -301,6 +316,16 @@ whose parents are already recorded before attaching anybody.
 external, keep it out of the quote-verified set, and surface it for
 confirmation. This is exactly the record a quote checker cannot see.
 
+**Count the connected components afterwards and list everyone left alone.** A
+tree can be structurally perfect and still be in pieces: every reference
+resolves, no dates contradict, and the thing is a dozen separate families.
+After the graft here, 189 people formed 13 components — 174 in the main one,
+eleven people entirely alone, and a group of four. That is not a fault to fix
+blindly; an isolated person is usually someone the source mentions without ever
+saying how they connect, and the list is the agenda for the next pass. Three of
+the eleven came from the pre-existing tree, so run this over the whole
+database, not only over what was just added.
+
 ## Checklist before calling it done
 
 - Every quotation found verbatim in the source, and the number examined equals
@@ -311,6 +336,7 @@ confirmation. This is exactly the record a quote checker cannot see.
 - Every derived patronymic carrying the quotation that licenses it, and none
   assigned where the child's sex is unknown.
 - Every event carrying a date or a label, so nothing displays as a blank row.
+- Connected components counted and every isolated person listed.
 - Backup taken, and restored onto a disposable instance to prove it works.
 
 ## What this method does not give you
