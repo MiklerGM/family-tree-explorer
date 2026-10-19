@@ -57,6 +57,7 @@ Back that directory up where it lives.
 ├── backup.sh            snapshot the database and the uploaded photographs
 ├── .env.example         configuration template
 ├── at5/                 Agelong Tree .at5 -> GEDCOM converter and format notes
+├── docs/                method notes: building a tree from a narrative source
 ├── explorer/            custom graph viewer: requirements, architecture, backlog
 └── data/                everything private — gitignored in full
     ├── tree.ged         GEDCOM to import
