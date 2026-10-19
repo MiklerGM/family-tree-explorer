@@ -101,7 +101,8 @@ calendars; keep the string whole and parse it in pass 2 where the decision is
 visible.
 
 **Nicknames and diminutives go in an `alias` field**, never into a name field.
-Do not expand them, do not infer a patronymic, do not infer a surname. This is
+Do not expand them, do not infer a patronymic, do not infer a surname — pass 2
+derives those under the rules below, with the evidence in view. This is
 the single most expensive rule to break — see the GEDCOM trap below.
 
 **Unnamed people are written down.** "left with five children" is five
@@ -148,6 +149,37 @@ disagreement.
 **A date is not a string.** Exact, approximate, a range, a span, and "summer of
 1940" are five different things, and the format distinguishes them. Map what you
 can and keep the rest as a text date carrying the original wording; see below.
+
+### Patronymics and gendered names
+
+Slavic names carry derivable parts, and a patronymic is the cheapest matching
+key there is. Pass 1 never invents one; pass 2 derives them under conditions.
+
+**Derive a patronymic when two things are known: the father's given name and
+the child's sex.** Владимир gives Владимирович to a son and Владимировна to a
+daughter. Both conditions, not one.
+
+**Where the sex is unknown, assign nothing.** "left with five children" names
+neither, and those five correctly ended up without patronymics. A guessed form
+is a guess about a person's sex written into their name.
+
+**Mark every derived patronymic `implied` and keep the quotation that
+establishes the parentage.** Without it a derivation is indistinguishable from
+an invention, and it is the quote checker's blind spot — a name nobody quoted
+is a name nobody can audit.
+
+**A patronymic names the father's given name. It does not identify the
+father.** This is the trap, and it is easy to walk into. A woman recorded as
+Марина Владимировна looked like the memoirist's daughter: right patronymic,
+right generation, no parents recorded. Her father was a different Владимир,
+already in the tree with a different surname. The patronymic narrows the
+candidates and never closes the question — confirm with a date or a stated
+relationship before attaching anybody.
+
+**Surnames are gendered too.** The feminine form is derivable the same way, but
+married and maiden surnames are two different facts about one person, not a
+variant spelling. Record both when the text gives both, and expect a woman to
+appear under one in one chapter and the other in another.
 
 ### Picking between contradictions
 
@@ -276,6 +308,8 @@ confirmation. This is exactly the record a quote checker cannot see.
 - Every record without a quotation listed and read by a human.
 - No person with two births or two deaths.
 - No name field holding a nickname or a placeholder.
+- Every derived patronymic carrying the quotation that licenses it, and none
+  assigned where the child's sex is unknown.
 - Every event carrying a date or a label, so nothing displays as a blank row.
 - Backup taken, and restored onto a disposable instance to prove it works.
 
