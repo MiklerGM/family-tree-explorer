@@ -47,6 +47,7 @@ let kinIndex: RelationIndex | null = null;
 let lifeOf = new Map<string, GrampsEvent[]>();
 let placeName = new Map<string, string>();
 let mediaId = new Map<string, string>();
+let mediaDesc = new Map<string, string>();
 let issues: Issue[] = [];
 /** When set, the next person picked is measured against this one. */
 let kinAnchor: string | null = null;
@@ -290,6 +291,28 @@ function showPerson(handle: string | null) {
     frag.append(hd, ul);
   }
 
+  // Photographs of the person rather than of one of their events. The portrait
+  // at the top is the first of these, so the strip carries the rest.
+  const gallery = p.media_list.slice(1);
+  if (gallery.length) {
+    const hd = document.createElement("div");
+    hd.className = "sub";
+    hd.textContent = "Photographs";
+    const strip = document.createElement("div");
+    strip.className = "life-photos";
+    for (const m of gallery) {
+      const caption = mediaDesc.get(m.ref) || displayName(p);
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.alt = "";
+      img.title = caption;
+      img.src = thumbUrl(m.ref, 240);
+      img.onclick = () => openViewer(m.ref, caption);
+      strip.appendChild(img);
+    }
+    frag.append(hd, strip);
+  }
+
   // People tied to this person by a role at a shared event: godparents and the
   // like, which GEDCOM records as an association rather than as an event.
   if (p.person_ref_list?.length) {
@@ -356,6 +379,7 @@ async function loadTree(t: number) {
     [fetchPeople(), fetchFamilies(), fetchEvents(), fetchPlaces(), fetchMedia()]);
   placeName = new Map(places.map((p) => [p.handle, p.name?.value ?? ""]));
   mediaId = new Map(media.map((m) => [m.handle, m.gramps_id]));
+  mediaDesc = new Map(media.map((m) => [m.handle, m.desc]));
   indexLife(people, families, events);
   indexRelations(people, families);
   data = {
