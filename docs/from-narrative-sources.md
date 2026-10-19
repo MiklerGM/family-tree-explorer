@@ -244,8 +244,22 @@ it, by restoring it onto a disposable instance and comparing counts.
 not by filename, so a re-run updates instead of duplicating. Uploading the same
 file twice will usually create two records pointing at one stored file.
 
-**Expect rate limiting.** Sixty consecutive writes will trip it. Back off and
-retry rather than discovering it halfway through a batch.
+**Fill in the content hash of everything, including what was imported.** An
+import computes no checksums while an upload does, which leaves the field
+meaning two different things in one table. Three consequences, all of which bit
+here: a client reads the empty value as missing data and tries to reconstruct
+something from it; the thumbnail cache is keyed on it, so a replaced file keeps
+serving the old picture; and until it is filled the database cannot see its own
+duplicates. Verify first that files are located by path and not by hash, then
+compute and write them — ours found six duplicated photographs, three of them
+records nothing referenced at all.
+
+**Find out what is actually rate-limited before pacing around it.** Here the
+writes are not limited at all; the *token* endpoint is, at one request a
+second, so a batch that re-authenticates trips on authentication while the
+work itself would have sailed through. Guessing the wrong culprit produces a
+script that sleeps between writes for no reason and still fails. Read the
+limits from the server, and put the backoff where the limit is.
 
 **Access tokens expire mid-batch.** Fifteen minutes here, which a long run of
 writes outlives easily; the second half then fails with 401 while the first
