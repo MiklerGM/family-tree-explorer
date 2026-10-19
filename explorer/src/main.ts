@@ -78,10 +78,14 @@ function indexLife(people: Person[], families: Family[], events: GrampsEvent[]) 
       if (who) for (const r of f.event_ref_list) add(who, r.ref);
     }
   }
-  // Undated events sort last rather than pretending to be the earliest.
-  for (const list of lifeOf.values()) {
-    list.sort((a, b) => (a.date?.sortval || Infinity) - (b.date?.sortval || Infinity));
-  }
+  // Undated events sort last rather than pretending to be the earliest. A date
+  // written only as a phrase ("лето 1940") carries no sort value, Gramps
+  // computes none for it, but it still names a year: placing it on the first of
+  // that year keeps the life story in order instead of exiling it to the end.
+  const when = (e: GrampsEvent) =>
+    e.date?.sortval || (e.date?.year ? Date.UTC(e.date.year, 0, 1) / 86_400_000 + 2_440_588 : 0)
+    || Infinity;
+  for (const list of lifeOf.values()) list.sort((a, b) => when(a) - when(b));
 }
 
 function indexRelations(people: Person[], families: Family[]) {
