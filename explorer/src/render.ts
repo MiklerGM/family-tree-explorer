@@ -67,6 +67,7 @@ export function renderScene(
   const world = document.createElement("div");
   world.className = "world";
   world.style.width = `${bbW}px`;
+  world.style.setProperty("--zoom", "1");
   world.style.height = `${bbH}px`;
 
   // --- edges
@@ -304,6 +305,8 @@ export function renderScene(
     .on("zoom", (e) => {
       current = e.transform;
       world.style.transform = `translate(${e.transform.x}px,${e.transform.y}px) scale(${e.transform.k})`;
+      // Line widths divide by this so they stay constant on screen; see style.css.
+      world.style.setProperty("--zoom", String(e.transform.k));
       world.classList.toggle("far", e.transform.k < FAR);
       world.classList.toggle("mid", e.transform.k >= FAR && e.transform.k < MID);
       placeTicks(e.transform);

@@ -88,8 +88,22 @@ main { flex: 1; display: flex; min-height: 0; }
 #canvas:active { cursor: grabbing; }
 .world { position: absolute; transform-origin: 0 0; will-change: transform; }
 .edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+/* Pan/zoom scales the whole scene with one CSS transform, so a line scales with
+   it: at the zoom that fits a 21000px canvas on screen, 1.6 user units come to
+   a tenth of a pixel, and the lines fade out while the cards stay visible. The
+   tree then reads as scattered marks with no structure.
+
+   `vector-effect: non-scaling-stroke` does not help: it is defined against the
+   SVG's own viewport, and the scaling here happens on an HTML ancestor, so the
+   stroke is computed first and scaled afterwards along with everything else.
+   Measured — it changed 245 pixels out of 784000.
+
+   So the scene writes its scale into --zoom on every zoom, and the widths below
+   divide by it. A line then holds the same width on screen at any zoom, and
+   stops fattening into a ribbon when zoomed in. */
 .edges path {
-  fill: none; stroke: var(--edge); stroke-width: 1.6; stroke-linecap: round;
+  fill: none; stroke: var(--edge); stroke-linecap: round;
+  stroke-width: calc(1.6px / var(--zoom, 1));
   transition: stroke .15s, opacity .15s;
 }
 
@@ -121,12 +135,14 @@ main { flex: 1; display: flex; min-height: 0; }
 .junction { opacity: .18; }
 /* Branch highlighting. Descendants and ancestors get different colours so the
    direction of a line is readable; inline opacity fades them with distance. */
-.world.focus .edges path.lit { stroke-width: 2.4; }
+.world.focus .edges path.lit { stroke-width: calc(2.4px / var(--zoom, 1)); }
 .world.focus .edges path.lit.down { stroke: var(--accent); }
 .world.focus .edges path.lit.up { stroke: var(--accent-up); }
 /* Collateral kin: related, but off the direct line. Thinner and neutral, so a
    tree full of distant cousins stays a gradient rather than a flood. */
-.world.focus .edges path.lit.side { stroke: var(--accent-side); stroke-width: 1.8; }
+.world.focus .edges path.lit.side {
+  stroke: var(--accent-side); stroke-width: calc(1.8px / var(--zoom, 1));
+}
 .world.focus .card.lit.down { box-shadow: 0 0 0 1.5px var(--accent), var(--shadow); }
 .world.focus .card.lit.up { box-shadow: 0 0 0 1.5px var(--accent-up), var(--shadow); }
 .world.focus .card.lit.side { box-shadow: 0 0 0 1px var(--accent-side), var(--shadow); }
