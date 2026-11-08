@@ -1,0 +1,19 @@
+# One origin for both interfaces, so the explorer's /api calls need no CORS and
+# no token in the bundle — the same arrangement the Vite proxy gives in
+# development.
+#
+# SITE_ADDRESS is the public hostname. Caddy obtains and renews a Let's Encrypt
+# certificate for it on its own; that is the whole reason this is Caddy and not
+# nginx. Set it to something like :80 to run without TLS.
+{$SITE_ADDRESS} {
+	# The explorer. handle_path strips the prefix, which is why Vite is built
+	# with base: "/tree/" — asset URLs must keep it.
+	handle_path /tree* {
+		root * /srv/tree
+		file_server
+	}
+
+	# Everything else is Gramps Web: its own interface, and /api under it.
+	# Caddy passes the Host header through unchanged by default.
+	reverse_proxy grampsweb:5000
+}

@@ -115,5 +115,64 @@ The Compose project name is pinned to `family-tree-explorer`. Without it the nam
 derived from the directory name, and renaming the directory would orphan the
 named volumes.
 
-Port 8080 listens on all interfaces and there is no TLS. Put the stack behind a
-reverse proxy with HTTPS before exposing it beyond the local machine.
+Gramps Web listens on `127.0.0.1:8080` only. On a development machine the Vite
+proxy reaches it there; on a server the way in is Caddy. See *Serving it from a
+server* below.
+
+## Serving it from a server
+
+The `caddy` service puts both interfaces on one origin and gets its own
+certificate, so there is no separate nginx or certbot to keep running:
+
+| path | served by |
+|------|-----------|
+| `/` | Gramps Web — the editing interface, and `/api` under it |
+| `/tree/` | the explorer, built into the Caddy image |
+
+One origin is what lets the explorer call `/api/...` with no CORS and no token
+baked into the bundle — the same arrangement the Vite proxy gives in
+development.
+
+Point the hostname's A record at the server, open ports 80 and 443, then:
+
+```bash
+echo 'SITE_ADDRESS=tree.example.org'      >> .env
+echo 'BASE_URL=https://tree.example.org/' >> .env
+docker compose up -d --build
+```
+
+Changing the explorer means rebuilding that image: `docker compose up -d --build caddy`.
+
+Without a hostname, leave `SITE_ADDRESS` unset and it serves plain HTTP on
+port 80. Passwords then cross the network in the clear, so only do that on a
+network you trust.
+
+## Accounts and what each one sees
+
+Self-registration is switched off (`GRAMPSWEB_REGISTRATION_DISABLED`), because
+otherwise anyone who finds the site can create an account. Accounts are made by
+hand:
+
+```bash
+docker compose exec grampsweb python3 -m gramps_webapi \
+  --config /app/config/config.cfg user add NAME PASSWORD --role 0
+```
+
+The roles that matter here:
+
+| `--role` | name | sees | can |
+|---|---|---|---|
+| 0 | guest | public records only | read |
+| 1 | member | everything, private included | read |
+| 3 | editor | everything | edit, delete |
+| 4 | owner | everything | the above, plus manage users and import |
+
+Giving relatives role 0 and keeping role 4 for yourself is the usual split.
+Role 0 is the only one without the `ViewPrivate` permission, and every object
+endpoint runs through Gramps' private proxy for anyone lacking it. The explorer
+drops people it cannot see rather than drawing a gap where they were.
+
+**That filter only works on records actually marked private.** A fresh import
+marks nothing, so until the flag is set, a guest and the owner see the same
+tree — including living relatives' names, dates and photographs. Decide what
+should be visible before the hostname goes live.

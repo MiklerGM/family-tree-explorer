@@ -11,8 +11,10 @@ services:
   grampsweb: &grampsweb
     image: ghcr.io/gramps-project/grampsweb:latest
     restart: always
+    # Loopback only: on a server the way in is Caddy; on a development
+    # machine the Vite proxy still reaches it at localhost.
     ports:
-      - "${PORT:-8080}:5000"
+      - "127.0.0.1:${PORT:-8080}:5000"
     environment:
       GRAMPSWEB_TREE: "${TREE_NAME:-Family Tree}"
       # Pinned so tokens keep working when containers are recreated. Left unset,
@@ -22,6 +24,11 @@ services:
       GRAMPSWEB_CELERY_CONFIG__broker_url: "redis://grampsweb_redis:6379/0"
       GRAMPSWEB_CELERY_CONFIG__result_backend: "redis://grampsweb_redis:6379/0"
       GRAMPSWEB_RATELIMIT_STORAGE_URI: redis://grampsweb_redis:6379/1
+      # Accounts are created by hand (see README); without this anyone who
+      # finds the site can POST themselves one.
+      GRAMPSWEB_REGISTRATION_DISABLED: "true"
+      # Used to build links in e-mails. Defaults to http://localhost/.
+      GRAMPSWEB_BASE_URL: "${BASE_URL:-http://localhost/}"
     depends_on:
       - grampsweb_redis
     volumes:
@@ -49,7 +56,28 @@ services:
     image: docker.io/valkey/valkey:8-alpine
     restart: always
 
+  caddy:
+    build: ./explorer
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Public hostname, e.g. tree.example.org. Caddy gets the certificate
+      # itself. Use ":80" to serve plain HTTP.
+      SITE_ADDRESS: "${SITE_ADDRESS:-:80}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates live here. Lose this volume and every restart asks Let's
+      # Encrypt for new ones, which is rate-limited.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - grampsweb
+
 volumes:
+  caddy_data:
+  caddy_config:
   gramps_users:
   gramps_index:
   gramps_thumb_cache:

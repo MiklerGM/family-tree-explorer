@@ -5,9 +5,11 @@ import { login, logout, resume, hasStoredSession, fetchPeople, fetchFamilies, fe
 import { buildDot, displayName, years } from "./graph";
 import { estimateYears, type Chronology, type LifeState } from "./chronology";
 
-// Where the standard interface lives. Same origin in deployment; in development
-// Vite proxies /api here, but links must point at the real thing.
-const GRAMPS_WEB = "http://localhost:8080";
+// Where the standard interface lives. In production Caddy serves both from one
+// origin, so a bare path is right; in development Vite proxies /api to the
+// Gramps container but links must name it outright. Vite substitutes
+// import.meta.env.DEV at build time, so the unused branch never ships.
+const GRAMPS_WEB = import.meta.env.DEV ? "http://localhost:8080" : "";
 const grampsLink = (kind: "person" | "event", id: string) =>
   `${GRAMPS_WEB}/${kind}/${encodeURIComponent(id)}`;
 import { indexRelations as buildKinIndex, findKin, selfTestKin, type RelationIndex } from "./relations";
