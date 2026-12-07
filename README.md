@@ -158,6 +158,10 @@ in front, so Caddy here never touches a certificate and `CADDY_HTTPS` goes
 unused — with `SITE_ADDRESS=:80` it binds port 80 only, which was checked by
 running it.
 
+`edge/` holds a working example of such a proxy: its own Compose stack, with
+one hostname and the rule by source described below. It is separate on purpose
+and can be moved anywhere; it depends on this stack only through an address.
+
 Do not hand the static serving to the edge to save this container. The edge
 would then have to know where `dist` was built to and which paths are static
 and which are Gramps Web's — the application's internals in the machine's

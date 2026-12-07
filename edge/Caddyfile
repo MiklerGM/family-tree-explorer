@@ -1,0 +1,32 @@
+# One block per hostname; Caddy obtains and renews each certificate itself.
+# Validation needs this host reachable on the public port 80 or 443.
+
+# Uncomment with your own address to get expiry and failure notices from the CA.
+# It works without one, silently.
+# {
+# 	email you@example.org
+# }
+
+tree.example.org {
+	# Reading the tree needs only these two paths: /tree/ is the explorer and
+	# /api/ is what it reads. Open to anyone who gets through the firewall.
+	@reader path /tree /tree/* /api/*
+	handle @reader {
+		reverse_proxy 127.0.0.1:8081
+	}
+
+	# Everything else is Gramps Web's own editing interface. Local network
+	# only, so it is never on the internet at all. Delete this block and the
+	# one below to expose the whole application instead.
+	@internal remote_ip private_ranges
+	handle @internal {
+		reverse_proxy 127.0.0.1:8081
+	}
+
+	respond "Not available from here" 403
+}
+
+# Anything else on this machine goes in its own block:
+# other.example.org {
+# 	reverse_proxy 127.0.0.1:9000
+# }

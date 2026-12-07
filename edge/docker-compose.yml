@@ -1,0 +1,25 @@
+# The machine's edge, deliberately a separate stack: it belongs to the host,
+# not to any one application. It owns TLS and the hostnames and forwards to
+# whatever runs behind it. Copy this directory wherever you keep host-level
+# things; it has no dependency on the tree stack beyond an address.
+name: edge
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: always
+    # Host networking, for two reasons. It can reach services published on the
+    # host's loopback — the tree stack is on 127.0.0.1:8081 — so the two stacks
+    # need not share a Docker network. And it sees the real client address,
+    # which is what makes the rules by source in the Caddyfile mean anything.
+    # With this mode `ports` is ignored; Caddy binds 80 and 443 on the host.
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates. Reissuing is rate-limited by the CA, so not scratch space.
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
