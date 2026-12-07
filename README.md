@@ -184,15 +184,25 @@ Four things have to travel. Only the first is in git:
 4. **The originals `MEDIA_DIR` points at**, which no backup contains:
    `tar -czf originals.tar.gz -C ../drevo tree.files`
 
+On the new machine they belong in `data/originals/`, not in a home directory
+and not in `/tmp`, which on many systems is tmpfs and is emptied on reboot.
+`data/` is gitignored, so the whole project stays one directory to move. Keep
+them out of `data/media`: `backup.sh` copies that whole tree, and 114 MB of
+unchanging originals in every snapshot is waste.
+
 Do not copy `data/credentials.txt`: `setup.sh` writes a new one, and an
 internet-facing machine is better off with its own owner password. Then, on the
 new machine:
 
 ```bash
-tar -xzf originals.tar.gz -C /wherever   # and set MEDIA_DIR to match
+mkdir -p data/originals
+tar -xzf originals.tar.gz -C data/originals     # -> data/originals/tree.files
 ./setup.sh --reset --from data/backup/tree-STAMP.tar.gz
-docker compose up -d --build             # builds the explorer, starts Caddy
 ```
+
+`setup.sh` brings the whole stack up, Caddy included, and builds the explorer
+image on the way. A later `docker compose up -d --build` is only needed when
+the explorer itself changes.
 
 The restore reports how many people and photographs came back; compare it with
 the archive's manifest before opening the firewall.

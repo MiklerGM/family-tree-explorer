@@ -30,7 +30,7 @@ CRED=data/credentials.txt
 # Docker creates a missing bind-mount source as root:root, and the restore
 # below then cannot write into it. Make both before anything starts, owned by
 # whoever is running this.
-ORIGINALS="${MEDIA_DIR:-./data/media/files}"
+ORIGINALS="${MEDIA_DIR:-./data/originals/files}"
 mkdir -p data/media "$ORIGINALS"
 # An empty originals directory is not an error — a plain GEDCOM needs none —
 # but left unsaid it looks like the import lost the photographs.

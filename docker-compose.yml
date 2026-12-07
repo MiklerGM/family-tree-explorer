@@ -38,10 +38,14 @@ services:
       - gramps_cache:/app/cache
       - gramps_secret:/app/secret
       - gramps_db:/root/.gramps/grampsdb
+      # What the application writes: photographs uploaded through the web
+      # interface. backup.sh copies all of it, so keep nothing else here.
       - ./data/media:/app/media
-      # MEDIA_MOUNT must match the directory prefix used in the GEDCOM FILE paths
-      # (e.g. "2 FILE tree.files/photo.jpg" -> MEDIA_MOUNT=tree.files).
-      - ${MEDIA_DIR:-./data/media/files}:/app/media/${MEDIA_MOUNT:-files}:ro
+      # Immutable originals, mounted read-only and deliberately NOT under
+      # data/media: they have their own source and would otherwise be copied
+      # into every snapshot. MEDIA_MOUNT must match the directory prefix in the
+      # GEDCOM FILE paths ("2 FILE tree.files/photo.jpg" -> tree.files).
+      - ${MEDIA_DIR:-./data/originals/files}:/app/media/${MEDIA_MOUNT:-files}:ro
       - gramps_tmp:/tmp
 
   grampsweb_celery:
