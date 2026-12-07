@@ -159,6 +159,22 @@ a request carrying any other `Host` is served nothing. Without TLS passwords
 cross the network in the clear, so the plain-HTTP values suit a trusted network
 or a first run before the firewall is open, not a public address.
 
+### Behind NAT, without giving up the host's privileged ports
+
+The CA connects to the public port 80 or 443; which port this host publishes is
+its own business. So forward them on the router and Caddy still manages its own
+certificate:
+
+```bash
+CADDY_HTTP=8081:80
+CADDY_HTTPS=8444:443
+SITE_ADDRESS=tree.example.org
+```
+
+with the router mapping public 80 to this host's 8081 and public 443 to 8444.
+Note the absence of `127.0.0.1:` — a forward from the router arrives on a
+routable interface, so a loopback-only bind would find nothing listening.
+
 ### Behind a reverse proxy that already exists
 
 By default Caddy publishes the machine's 80 and 443, which is only right when

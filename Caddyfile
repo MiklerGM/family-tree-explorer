@@ -10,9 +10,16 @@
 # Certificates live in /data, the caddy_data volume. Reissuing is rate-limited
 # by the CA, so that volume is not scratch space.
 #
-# Validation needs the CA to reach this server on port 80 or 443. Behind a
-# proxy on a loopback port it cannot, so there TLS belongs to the proxy in
-# front and SITE_ADDRESS stays ":80".
+# Validation needs the CA to reach this name on the PUBLIC port 80 (HTTP-01) or
+# 443 (TLS-ALPN-01). The port on this host is not constrained: behind NAT,
+# forwarding public 80 and 443 to whatever CADDY_HTTP and CADDY_HTTPS publish
+# is enough, and Caddy still gets its own certificate.
+#
+# Two things do rule that out. Binding to loopback only, because a forward from
+# the router arrives on a routable interface and finds nothing listening. And
+# another proxy in front answering for the same name, because then the CA
+# reaches that one — so the certificate belongs to whichever it actually
+# reaches, and SITE_ADDRESS here stays ":80".
 #
 # Uncomment with your own address to get expiry and failure notices from the
 # CA; it works without one, silently.
