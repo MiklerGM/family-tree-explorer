@@ -202,12 +202,19 @@ instead and the edge has to know where `dist` was built to, which paths are
 static and which belong to Gramps Web — the app's internals leaking into the
 machine's shared configuration. One port leaks nothing.
 
-**Rules by source belong at the edge, and only there.** Not as a matter of
-taste: `gramps-webapi` never reads `X-Forwarded-For` and installs no ProxyFix,
-so behind any proxy it sees the proxy's address and nothing else. Nothing
-inside can tell a request from the LAN from one off the internet. The same fact
-makes its rate limits collective rather than per-client, including the
-1/second on `/api/token/`.
+**Keeping outsiders out is the edge's job, not the application's.** This is an
+intranet service that happens to be reachable through a controlled door, and
+deciding who may come through that door is what the outward-facing proxy is
+for. Consistently with that, `gramps-webapi` reads no `X-Forwarded-For` and
+installs no ProxyFix: it sees the proxy's address and makes no decision from
+it. Worth knowing for one reason only — its rate limits are therefore
+collective rather than per-client, the 1/second on `/api/token/` included.
+
+The path split is arranged so such a rule is easy to write. The explorer lives
+under `/tree/` and calls `/api/`; everything else is Gramps Web's own editing
+interface. So an edge that allows `/tree/*` and `/api/*` from outside and
+leaves the rest to the local network publishes the tree for reading without
+putting the editing interface on the internet at all.
 
 If the edge is nginx rather than Caddy, check its body-size limit before
 importing or uploading anything: the default is around a megabyte, which is
