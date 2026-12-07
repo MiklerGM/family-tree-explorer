@@ -123,27 +123,84 @@ server* below.
 
 ## Serving it from a server
 
-The `caddy` service puts both interfaces on one origin and gets its own
-certificate, so there is no separate nginx or certbot to keep running:
+The `caddy` service is the application's own front door. It serves the built
+explorer, proxies everything else to Gramps Web, and so presents both on one
+origin:
 
 | path | served by |
 |------|-----------|
-| `/` | Gramps Web — the editing interface, and `/api` under it |
 | `/tree/` | the explorer, built into the Caddy image |
+| `/api/` | Gramps Web's API, which the explorer reads |
+| everything else | Gramps Web's own editing interface |
 
 One origin is what lets the explorer call `/api/...` with no CORS and no token
 baked into the bundle — the same arrangement the Vite proxy gives in
-development.
+development. It also means whatever stands in front needs to know one address
+and nothing else: the paths are sorted out inside.
 
-Point the hostname's A record at the server, open ports 80 and 443, then:
+Nothing in the stack publishes beyond loopback by default. Gramps Web is on
+`127.0.0.1:8080` and Caddy on `127.0.0.1:8081`, so bringing it up takes no
+privileged port and exposes no interface.
+
+### With an edge proxy in front
+
+The expected shape. The edge owns TLS, the hostnames, the access policy and
+whatever else the machine serves; this stack owns one port.
 
 ```bash
-echo 'SITE_ADDRESS=tree.example.org'      >> .env
-echo 'BASE_URL=https://tree.example.org/' >> .env
+SITE_ADDRESS=:80
+BASE_URL=https://tree.example.org/
 docker compose up -d --build
 ```
 
-Changing the explorer means rebuilding that image: `docker compose up -d --build caddy`.
+Then one rule in the edge, forwarding everything to `127.0.0.1:8081`. TLS ends
+in front, so Caddy here never touches a certificate and `CADDY_HTTPS` goes
+unused — with `SITE_ADDRESS=:80` it binds port 80 only, which was checked by
+running it.
+
+Do not hand the static serving to the edge to save this container. The edge
+would then have to know where `dist` was built to and which paths are static
+and which are Gramps Web's — the application's internals in the machine's
+shared configuration. One port leaks nothing.
+
+**Keeping outsiders out is the edge's job, not the application's.** This is an
+intranet service reachable through a controlled door, and deciding who may come
+through it is what the outward-facing proxy is for. Consistently with that,
+`gramps-webapi` reads no `X-Forwarded-For` and installs no ProxyFix: it sees the
+proxy's address and makes no decision from it. That matters for one reason only
+— its rate limits are collective rather than per-client, the 1/second on
+`/api/token/` included.
+
+The path split above makes a rule by source easy to write: a reader needs only
+`/tree/*` and `/api/*`, so an edge that allows those from outside and leaves the
+rest to the local network publishes the tree for reading without putting the
+editing interface on the internet at all.
+
+If the edge is nginx, check its body-size limit before importing or uploading
+anything: the default is around a megabyte, smaller than a tree export or a
+photograph. Caddy imposes no such limit.
+
+### Without one, letting Caddy hold the certificate
+
+Caddy has an ACME client built in — no certbot, no renewal timer — so this
+works too. Put a hostname in `SITE_ADDRESS` and let it take the real ports:
+
+```bash
+CADDY_HTTP=80:80
+CADDY_HTTPS=443:443
+SITE_ADDRESS=tree.example.org
+BASE_URL=https://tree.example.org/
+```
+
+Behind NAT the published ports need not be 80 and 443: the CA connects to the
+*public* port 80 (HTTP-01) or 443 (TLS-ALPN-01), and the router may forward
+those to anything, say `CADDY_HTTP=8081:80`. What does not work is a
+loopback-only bind, since a forward from the router arrives on a routable
+interface, or an edge proxy answering for the same name, since the CA then
+reaches that one instead.
+
+Certificates live in the `caddy_data` volume. Reissuing is rate-limited by the
+CA, so that volume is not scratch space.
 
 `SITE_ADDRESS` is the only knob, and the Caddyfile needs no editing for any of
 these:
@@ -154,71 +211,13 @@ these:
 | `http://tree.example.org` | 80 | none | that hostname only |
 | `tree.example.org` | 80 and 443 | Let's Encrypt, automatic | that hostname only |
 
-The first two were checked by running them: with a hostname in the value,
-a request carrying any other `Host` is served nothing. Without TLS passwords
+The first two were checked by running them: with a hostname in the value, a
+request carrying any other `Host` is served nothing. Without TLS passwords
 cross the network in the clear, so the plain-HTTP values suit a trusted network
 or a first run before the firewall is open, not a public address.
 
-### Behind NAT, without giving up the host's privileged ports
-
-The CA connects to the public port 80 or 443; which port this host publishes is
-its own business. So forward them on the router and Caddy still manages its own
-certificate:
-
-```bash
-CADDY_HTTP=8081:80
-CADDY_HTTPS=8444:443
-SITE_ADDRESS=tree.example.org
-```
-
-with the router mapping public 80 to this host's 8081 and public 443 to 8444.
-Note the absence of `127.0.0.1:` — a forward from the router arrives on a
-routable interface, so a loopback-only bind would find nothing listening.
-
-### Behind a reverse proxy that already exists
-
-By default Caddy publishes the machine's 80 and 443, which is only right when
-nothing else wants them. If the server already terminates TLS for other things,
-do not stack two certificate managers: give this stack an unprivileged loopback
-port and point the existing proxy at it.
-
-```bash
-CADDY_HTTP=127.0.0.1:8081:80
-CADDY_HTTPS=127.0.0.1:8444:443
-SITE_ADDRESS=:80
-BASE_URL=https://tree.example.org/
-```
-
-Then one rule in the front proxy, forwarding everything to `127.0.0.1:8081`.
-
-This is the shape to prefer for an internet-facing deployment, because it keeps
-two concerns apart. The edge proxy owns TLS, the hostnames and the access
-policy, and serves whatever else the machine runs. This stack owns one port and
-knows nothing about any of that.
-
-Caddy stays inside the stack even so, and earns it: it serves the built
-explorer and puts it on the same origin as the API. Hand that job to the edge
-instead and the edge has to know where `dist` was built to, which paths are
-static and which belong to Gramps Web — the app's internals leaking into the
-machine's shared configuration. One port leaks nothing.
-
-**Keeping outsiders out is the edge's job, not the application's.** This is an
-intranet service that happens to be reachable through a controlled door, and
-deciding who may come through that door is what the outward-facing proxy is
-for. Consistently with that, `gramps-webapi` reads no `X-Forwarded-For` and
-installs no ProxyFix: it sees the proxy's address and makes no decision from
-it. Worth knowing for one reason only — its rate limits are therefore
-collective rather than per-client, the 1/second on `/api/token/` included.
-
-The path split is arranged so such a rule is easy to write. The explorer lives
-under `/tree/` and calls `/api/`; everything else is Gramps Web's own editing
-interface. So an edge that allows `/tree/*` and `/api/*` from outside and
-leaves the rest to the local network publishes the tree for reading without
-putting the editing interface on the internet at all.
-
-If the edge is nginx rather than Caddy, check its body-size limit before
-importing or uploading anything: the default is around a megabyte, which is
-smaller than a tree export or a photograph. Caddy imposes no such limit.
+Changing the explorer means rebuilding its image:
+`docker compose up -d --build caddy`.
 
 ## Moving to another machine
 

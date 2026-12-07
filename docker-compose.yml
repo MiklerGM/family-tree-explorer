@@ -63,9 +63,14 @@ services:
   caddy:
     build: ./explorer
     restart: always
+    # Loopback by default: the expected shape has an edge proxy in front, which
+    # owns TLS and the hostnames, and nothing should take the machine's
+    # privileged ports unasked. To run without an edge proxy and let Caddy get
+    # its own certificate, set these to "80:80" and "443:443" and put a
+    # hostname in SITE_ADDRESS.
     ports:
-      - "${CADDY_HTTP:-80:80}"
-      - "${CADDY_HTTPS:-443:443}"
+      - "${CADDY_HTTP:-127.0.0.1:8081:80}"
+      - "${CADDY_HTTPS:-127.0.0.1:8444:443}"
     environment:
       # Public hostname, e.g. tree.example.org. Caddy gets the certificate
       # itself. Use ":80" to serve plain HTTP.
