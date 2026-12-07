@@ -27,6 +27,19 @@ CRED=data/credentials.txt
 
 [ -f "$GED_FILE" ] || { echo "not found: $GED_FILE"; exit 1; }
 
+# Docker creates a missing bind-mount source as root:root, and the restore
+# below then cannot write into it. Make both before anything starts, owned by
+# whoever is running this.
+ORIGINALS="${MEDIA_DIR:-./data/media/files}"
+mkdir -p data/media "$ORIGINALS"
+# An empty originals directory is not an error — a plain GEDCOM needs none —
+# but left unsaid it looks like the import lost the photographs.
+if [ "$(find "$ORIGINALS" -type f | wc -l)" = 0 ]; then
+  echo "note: $ORIGINALS holds no files, so photographs referenced as" \
+       "${MEDIA_MOUNT:-files}/… will not load. See \"Moving to another" \
+       "machine\" in the README."
+fi
+
 # An archive from backup.sh holds the database export next to the photographs
 # that were uploaded rather than imported; both have to come back.
 UPLOADS=""

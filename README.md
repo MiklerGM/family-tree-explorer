@@ -145,9 +145,19 @@ docker compose up -d --build
 
 Changing the explorer means rebuilding that image: `docker compose up -d --build caddy`.
 
-Without a hostname, leave `SITE_ADDRESS` unset and it serves plain HTTP on
-port 80. Passwords then cross the network in the clear, so only do that on a
-network you trust.
+`SITE_ADDRESS` is the only knob, and the Caddyfile needs no editing for any of
+these:
+
+| value | port | TLS | answers for |
+|---|---|---|---|
+| `:80` (the default) | 80 | none | any hostname |
+| `http://tree.example.org` | 80 | none | that hostname only |
+| `tree.example.org` | 80 and 443 | Let's Encrypt, automatic | that hostname only |
+
+The first two were checked by running them: with a hostname in the value,
+a request carrying any other `Host` is served nothing. Without TLS passwords
+cross the network in the clear, so the plain-HTTP values suit a trusted network
+or a first run before the firewall is open, not a public address.
 
 ## Moving to another machine
 
