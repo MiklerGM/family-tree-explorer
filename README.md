@@ -166,8 +166,8 @@ manifest, so the gap is visible before the restore rather than after.
 
 Four things have to travel. Only the first is in git:
 
-1. **The repository.** There is no remote, so push one or copy the directory
-   (`node_modules` and `explorer/dist` are rebuilt, leave them).
+1. **The repository.** `git clone https://github.com/MiklerGM/family-tree-explorer`
+   — it carries no family data, by design (see `.gitignore`).
 2. **`.env`** — gitignored, so copy it by hand. `SECRET_KEY` has to be set or
    Compose refuses to start. Point `MEDIA_DIR` at wherever step 4 landed.
 3. **A fresh backup**, made with `./backup.sh`.
