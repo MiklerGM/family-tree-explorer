@@ -190,9 +190,28 @@ BASE_URL=https://tree.example.org/
 ```
 
 Then one rule in the front proxy, forwarding everything to `127.0.0.1:8081`.
-Caddy is still worth keeping in between: it is what serves the built explorer
-and puts it on the same origin as the API, so the proxy in front needs to know
-nothing beyond one address.
+
+This is the shape to prefer for an internet-facing deployment, because it keeps
+two concerns apart. The edge proxy owns TLS, the hostnames and the access
+policy, and serves whatever else the machine runs. This stack owns one port and
+knows nothing about any of that.
+
+Caddy stays inside the stack even so, and earns it: it serves the built
+explorer and puts it on the same origin as the API. Hand that job to the edge
+instead and the edge has to know where `dist` was built to, which paths are
+static and which belong to Gramps Web — the app's internals leaking into the
+machine's shared configuration. One port leaks nothing.
+
+**Rules by source belong at the edge, and only there.** Not as a matter of
+taste: `gramps-webapi` never reads `X-Forwarded-For` and installs no ProxyFix,
+so behind any proxy it sees the proxy's address and nothing else. Nothing
+inside can tell a request from the LAN from one off the internet. The same fact
+makes its rate limits collective rather than per-client, including the
+1/second on `/api/token/`.
+
+If the edge is nginx rather than Caddy, check its body-size limit before
+importing or uploading anything: the default is around a megabyte, which is
+smaller than a tree export or a photograph. Caddy imposes no such limit.
 
 ## Moving to another machine
 
