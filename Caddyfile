@@ -2,9 +2,23 @@
 # no token in the bundle — the same arrangement the Vite proxy gives in
 # development.
 #
-# SITE_ADDRESS is the public hostname. Caddy obtains and renews a Let's Encrypt
-# certificate for it on its own; that is the whole reason this is Caddy and not
+# SITE_ADDRESS is the public hostname. Caddy has an ACME client built in: it
+# registers, obtains and renews a Let's Encrypt certificate itself, with no
+# certbot and no renewal timer. That is the whole reason this is Caddy and not
 # nginx. Set it to something like :80 to run without TLS.
+#
+# Certificates live in /data, the caddy_data volume. Reissuing is rate-limited
+# by the CA, so that volume is not scratch space.
+#
+# Validation needs the CA to reach this server on port 80 or 443. Behind a
+# proxy on a loopback port it cannot, so there TLS belongs to the proxy in
+# front and SITE_ADDRESS stays ":80".
+#
+# Uncomment with your own address to get expiry and failure notices from the
+# CA; it works without one, silently.
+# {
+# 	email you@example.org
+# }
 {$SITE_ADDRESS} {
 	# The explorer. handle_path strips the prefix, which is why Vite is built
 	# with base: "/tree/" — asset URLs must keep it.
