@@ -64,8 +64,8 @@ services:
     build: ./explorer
     restart: always
     ports:
-      - "80:80"
-      - "443:443"
+      - "${CADDY_HTTP:-80:80}"
+      - "${CADDY_HTTPS:-443:443}"
     environment:
       # Public hostname, e.g. tree.example.org. Caddy gets the certificate
       # itself. Use ":80" to serve plain HTTP.

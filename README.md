@@ -159,6 +159,25 @@ a request carrying any other `Host` is served nothing. Without TLS passwords
 cross the network in the clear, so the plain-HTTP values suit a trusted network
 or a first run before the firewall is open, not a public address.
 
+### Behind a reverse proxy that already exists
+
+By default Caddy publishes the machine's 80 and 443, which is only right when
+nothing else wants them. If the server already terminates TLS for other things,
+do not stack two certificate managers: give this stack an unprivileged loopback
+port and point the existing proxy at it.
+
+```bash
+CADDY_HTTP=127.0.0.1:8081:80
+CADDY_HTTPS=127.0.0.1:8444:443
+SITE_ADDRESS=:80
+BASE_URL=https://tree.example.org/
+```
+
+Then one rule in the front proxy, forwarding everything to `127.0.0.1:8081`.
+Caddy is still worth keeping in between: it is what serves the built explorer
+and puts it on the same origin as the API, so the proxy in front needs to know
+nothing beyond one address.
+
 ## Moving to another machine
 
 A backup archive restores *this* machine. It does not populate a new one,
