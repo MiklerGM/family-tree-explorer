@@ -31,8 +31,8 @@ first login.
 
 Once a tree has been edited in the web interface it exists only in the database
 volume, and `data/tree.ged` no longer describes it. `./backup.sh` writes an
-archive that does: the full database export together with the photographs that
-were uploaded rather than imported, which live nowhere else.
+archive that does: the full database export together with everything under
+`data/media`, which lives nowhere else.
 
 ```bash
 ./backup.sh -l "why this one matters"
@@ -46,7 +46,9 @@ comparing object counts, photographs and sources against the original.
 
 Photographs that came from an Agelong archive are not copied into the backup —
 they are read-only in the directory `MEDIA_DIR` points at, which is their home.
-Back that directory up where it lives.
+Back that directory up where it lives. `backup.sh` prints, and the manifest
+records, how many referenced photographs the archive does not carry; see
+*Moving to another machine*.
 
 ## Layout
 
@@ -146,6 +148,44 @@ Changing the explorer means rebuilding that image: `docker compose up -d --build
 Without a hostname, leave `SITE_ADDRESS` unset and it serves plain HTTP on
 port 80. Passwords then cross the network in the clear, so only do that on a
 network you trust.
+
+## Moving to another machine
+
+A backup archive restores *this* machine. It does not populate a new one,
+because the tree refers to photographs from three places and the archive
+carries only two of them:
+
+| referenced as | how many | lives in | in the archive |
+|---|---|---|---|
+| `(top level)` | 15 | `data/media/` | yes |
+| `fidelman/` | 121 | `data/media/fidelman/` | yes |
+| `tree.files/` | 170 | `MEDIA_DIR`, outside the repository | **no** |
+
+`backup.sh` prints what it left behind, and records it in the archive's
+manifest, so the gap is visible before the restore rather than after.
+
+Four things have to travel. Only the first is in git:
+
+1. **The repository.** There is no remote, so push one or copy the directory
+   (`node_modules` and `explorer/dist` are rebuilt, leave them).
+2. **`.env`** — gitignored, so copy it by hand. `SECRET_KEY` has to be set or
+   Compose refuses to start. Point `MEDIA_DIR` at wherever step 4 landed.
+3. **A fresh backup**, made with `./backup.sh`.
+4. **The originals `MEDIA_DIR` points at**, which no backup contains:
+   `tar -czf originals.tar.gz -C ../drevo tree.files`
+
+Do not copy `data/credentials.txt`: `setup.sh` writes a new one, and an
+internet-facing machine is better off with its own owner password. Then, on the
+new machine:
+
+```bash
+tar -xzf originals.tar.gz -C /wherever   # and set MEDIA_DIR to match
+./setup.sh --reset --from data/backup/tree-STAMP.tar.gz
+docker compose up -d --build             # builds the explorer, starts Caddy
+```
+
+The restore reports how many people and photographs came back; compare it with
+the archive's manifest before opening the firewall.
 
 ## Accounts and what each one sees
 

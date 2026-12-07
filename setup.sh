@@ -86,8 +86,8 @@ TOKEN=$(curl -s -X POST "$URL/api/token/" -H 'Content-Type: application/json' \
 # Uploaded photographs are restored before the import so that the media objects
 # the export refers to find their files already in place.
 if [ -n "$UPLOADS" ] && [ -d "$UPLOADS" ]; then
-  find "$UPLOADS" -maxdepth 1 -type f -exec cp {} data/media/ \;
-  echo "restored $(find "$UPLOADS" -maxdepth 1 -type f | wc -l) uploaded photographs"
+  cp -r "$UPLOADS/." data/media/
+  echo "restored $(find "$UPLOADS" -type f | wc -l) photographs"
 fi
 
 TASK=$(curl -s -X POST "$URL/api/importers/$FORMAT/file" -H "Authorization: Bearer $TOKEN" \

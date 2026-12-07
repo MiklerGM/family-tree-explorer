@@ -3,10 +3,15 @@
 #   ./backup.sh            snapshot into data/backup/
 #   ./backup.sh -l "note"  label it, so the reason survives with the file
 #
-# The archive holds the whole database plus the photographs that exist nowhere
-# else: the ones uploaded through the web interface, which Gramps stores under
-# their checksum. Agelong's own photographs are not copied — they stay in the
-# read-only directory MEDIA_DIR points at, which is their original home.
+# The archive holds the whole database plus everything under data/media: the
+# photographs uploaded through the web interface, and those a conversion script
+# put there. Agelong's own photographs are not copied — they stay in the
+# read-only directory MEDIA_DIR points at, which is their original home, and on
+# this side its mount point is an empty directory.
+#
+# So an archive is enough to restore this machine, but not to populate a new
+# one. The last line printed says how many photographs the tree refers to that
+# the archive does not carry; see "Moving to another machine" in the README.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -34,19 +39,46 @@ curl -sf "$URL/api/exporters/gramps/file" -H "Authorization: Bearer $TOKEN" \
 zcat "$STAGE/tree.gramps" > "$STAGE/.check" 2>/dev/null ||
   { echo "the export is not readable — nothing written"; exit 1; }
 PEOPLE=$(grep -c '<person ' "$STAGE/.check")
-rm "$STAGE/.check"
+mv "$STAGE/.check" "$STAGE/.export"
 
 mkdir -p "$STAGE/uploads"
-# Uploads sit at the top of the media directory; MEDIA_MOUNT below it is the
-# read-only mount of the Agelong originals.
-find data/media -maxdepth 1 -type f -exec cp {} "$STAGE/uploads/" \;
+# Everything under data/media, subdirectories included: a conversion script may
+# have put photographs in one, and before this was recursive they were in no
+# backup at all. -r rather than -a because files written by the container are
+# owned by root and their ownership is not worth preserving.
+cp -r data/media/. "$STAGE/uploads/"
 UPLOADS=$(find "$STAGE/uploads" -type f | wc -l)
 
-printf 'taken: %s\npeople: %s\nuploads: %s\nlabel: %s\n' \
-  "$(date -Iseconds)" "$PEOPLE" "$UPLOADS" "${LABEL:-—}" > "$STAGE/manifest.txt"
+# What the tree refers to, against what the archive carries, so a shortfall is
+# visible rather than discovered at restore time.
+MISSING=$(python3 - "$STAGE/.export" "$STAGE/uploads" <<'EOF'
+import collections, gzip, sys, xml.etree.ElementTree as ET
+from pathlib import Path
+raw = Path(sys.argv[1]).read_bytes()
+root = ET.fromstring(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
+ns = root.tag.split("}")[0].strip("{") if "}" in root.tag else None
+tag = lambda x: f"{{{ns}}}{x}" if ns else x
+have = {str(p.relative_to(sys.argv[2])) for p in Path(sys.argv[2]).rglob("*") if p.is_file()}
+gaps = collections.Counter()
+objs = root.find(tag("objects"))
+for o in (objs if objs is not None else []):
+    f = o.find(tag("file"))
+    if f is not None and f.get("src", "") not in have:
+        src = f.get("src", "")
+        gaps[src.split("/")[0] if "/" in src else "(top level)"] += 1
+print("; ".join(f"{v} under {k}/" for k, v in gaps.most_common()) if gaps else "")
+EOF
+)
+
+printf 'taken: %s\npeople: %s\nphotographs: %s\nnot carried: %s\nlabel: %s\n' \
+  "$(date -Iseconds)" "$PEOPLE" "$UPLOADS" "${MISSING:-—}" "${LABEL:-—}" \
+  > "$STAGE/manifest.txt"
 
 mkdir -p data/backup
 OUT="data/backup/tree-$STAMP.tar.gz"
 tar -czf "$OUT" -C "$STAGE" tree.gramps uploads manifest.txt
-echo "$OUT  —  $PEOPLE people, $UPLOADS uploaded photographs, $(du -h "$OUT" | cut -f1)"
+echo "$OUT  —  $PEOPLE people, $UPLOADS photographs, $(du -h "$OUT" | cut -f1)"
 echo "restore with: ./setup.sh --reset --from $OUT"
+if [ -n "$MISSING" ]; then
+  echo "NOT in this archive: $MISSING — see the README on moving machines"
+fi
