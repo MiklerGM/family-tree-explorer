@@ -10,7 +10,9 @@
   <body>
     <header>
       <form id="login">
-        <input id="user" value="owner" size="7" aria-label="user" autocomplete="username" />
+        <!-- Not prefilled with the administrator's name: on a public deployment
+             that hands half the login to anyone guessing passwords. -->
+        <input id="user" placeholder="user" size="7" aria-label="user" autocomplete="username" />
         <input id="pass" type="password" placeholder="password" size="14"
                aria-label="password" autocomplete="current-password" />
         <button>Load tree</button>
