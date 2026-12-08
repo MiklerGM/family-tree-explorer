@@ -44,6 +44,25 @@ carries a manifest naming the date, the number of people and the label. Restore
 replaces the tree entirely; it was tested by restoring onto a separate stack and
 comparing object counts, photographs and sources against the original.
 
+### Unattended
+
+Once other people can edit the tree, the thing worth protecting against is a
+deletion nobody notices for a week. A nightly snapshot costs a cron line:
+
+```cron
+30 4 * * * cd /path/to/family-tree-explorer && KEEP_BACKUPS=14 ./backup.sh -l nightly >> data/backup/cron.log 2>&1
+```
+
+`KEEP_BACKUPS=14` keeps the newest fourteen archives and deletes the rest.
+Without it nothing is ever deleted, which is the right default for a snapshot
+taken by hand but fills a disk when a job takes one every night. Rotation runs
+only after an archive has been written and verified, so a failed backup never
+costs an old one. Sizing: an archive is as big as `data/media`, roughly 50 MB
+here, so fourteen of them is under a gigabyte.
+
+`backup.sh` talks to the API over the host's loopback and needs no `docker`
+in `PATH`, which is what makes it work from cron unmodified.
+
 Photographs that came from an Agelong archive are not copied into the backup —
 they are read-only in the directory `MEDIA_DIR` points at, which is their home.
 Back that directory up where it lives. `backup.sh` prints, and the manifest

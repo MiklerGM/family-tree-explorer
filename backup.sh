@@ -3,6 +3,11 @@
 #   ./backup.sh            snapshot into data/backup/
 #   ./backup.sh -l "note"  label it, so the reason survives with the file
 #
+# KEEP_BACKUPS=N keeps the newest N archives and deletes the rest, which is what
+# gives an unattended nightly run a ceiling. Unset it and nothing is deleted:
+# a snapshot taken by hand was taken for a reason, and the scheduled job is the
+# only caller that needs a limit. See "Backups" in the README.
+#
 # The archive holds the whole database plus everything under data/media: the
 # photographs uploaded through the web interface, and those a conversion script
 # put there. Agelong's own photographs are not copied — they stay in the
@@ -81,4 +86,20 @@ echo "$OUT  —  $PEOPLE people, $UPLOADS photographs, $(du -h "$OUT" | cut -f1)
 echo "restore with: ./setup.sh --reset --from $OUT"
 if [ -n "$MISSING" ]; then
   echo "NOT in this archive: $MISSING — see the README on moving machines"
+fi
+
+# Rotation runs last, and only here: everything above either succeeded or the
+# script exited, so a failed backup can never cost an old one. The pattern is
+# what this script itself writes, so hand-labelled .gramps exports kept in the
+# same directory are left alone.
+# A glob rather than `ls -t`: the stamped names sort chronologically by
+# construction, so the oldest are simply the first, and the date in the name
+# beats an mtime that a copy between machines would have reset.
+KEEP="${KEEP_BACKUPS:-0}"
+if [ "$KEEP" -gt 0 ]; then
+  ARCHIVES=(data/backup/tree-*.tar.gz)
+  while [ "${#ARCHIVES[@]}" -gt "$KEEP" ]; do
+    rm -f "${ARCHIVES[0]}" && echo "rotated out: ${ARCHIVES[0]}"
+    ARCHIVES=("${ARCHIVES[@]:1}")
+  done
 fi
