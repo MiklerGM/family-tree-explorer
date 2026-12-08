@@ -14,6 +14,10 @@ services:
     # which is what makes the rules by source in the Caddyfile mean anything.
     # With this mode `ports` is ignored; Caddy binds 80 and 443 on the host.
     network_mode: host
+    environment:
+      # Fails loudly rather than starting with a placeholder hostname nobody
+      # can reach. Copy .env.example to .env and put your own name in it.
+      SITE_HOST: "${SITE_HOST:?copy edge/.env.example to edge/.env and set SITE_HOST}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # Certificates. Reissuing is rate-limited by the CA, so not scratch space.

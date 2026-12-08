@@ -161,6 +161,32 @@ running it.
 `edge/` holds a working example of such a proxy: its own Compose stack, with
 one hostname and the rule by source described below. It is separate on purpose
 and can be moved anywhere; it depends on this stack only through an address.
+Set the hostname in `edge/.env`; Compose refuses to start without it.
+
+**When a request is answered by the wrong thing.** Only a *named* site filters
+by hostname. `SITE_ADDRESS=:80`, the default, answers every `Host` there is —
+checked by sending four different ones — so this stack is never what rejects a
+domain. Two things higher up are:
+
+- A named site answers plain HTTP with `308` to `https://<host>/`, and
+  **browsers cache permanent redirects indefinitely**. One visit while a
+  hostname was configured keeps the browser redirecting long after the config
+  changed, which looks exactly like the server still doing it. The redirect
+  also always names port 443, whatever port the request arrived on.
+- Caddy answers an unmatched `Host` with an **empty 200**, not an error, so a
+  stale or mistyped hostname looks like a broken application. `edge/Caddyfile`
+  has a catch-all that returns `421` naming the host that arrived instead.
+
+Test with `curl`, which has no redirect cache, and compare the layers:
+
+```bash
+curl -sD- -o/dev/null http://127.0.0.1:8081/tree/            # this stack
+curl -sD- -o/dev/null -H 'Host: tree.example.org' http://127.0.0.1/tree/   # the edge
+curl -sD- -o/dev/null https://tree.example.org/tree/         # from outside
+```
+
+If `curl` gets the page and a browser does not, it is the browser's cache, not
+a rule.
 
 Do not hand the static serving to the edge to save this container. The edge
 would then have to know where `dist` was built to and which paths are static

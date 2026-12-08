@@ -7,7 +7,14 @@
 # 	email you@example.org
 # }
 
-tree.example.org {
+# The hostname comes from edge/.env, so it is set in one place and no
+# placeholder can be left behind here. A named site also means Caddy answers
+# plain HTTP on it with a 308 to https://<host>/ — and browsers cache permanent
+# redirects, so once a browser has seen that it keeps redirecting even after
+# this config changes. Test with curl, not a browser, and note that the
+# redirect always points at port 443: forwarding some other public port to 443
+# works, but the redirect will name 443 regardless.
+{$SITE_HOST} {
 	# Reading the tree needs only these two paths: /tree/ is the explorer and
 	# /api/ is what it reads. Open to anyone who gets through the firewall.
 	@reader path /tree /tree/* /api/*
@@ -24,6 +31,14 @@ tree.example.org {
 	}
 
 	respond "Not available from here" 403
+}
+
+# Any other Host arriving on port 80 — the machine's IP, an old name, a typo.
+# Without this Caddy answers an unmatched host with an empty 200, which looks
+# exactly like a broken application and hides the real cause. 421 is
+# "Misdirected Request", and the body names what actually arrived.
+http:// {
+	respond "edge: no site configured for {host} (SITE_HOST is {$SITE_HOST})" 421
 }
 
 # Anything else on this machine goes in its own block:
